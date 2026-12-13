@@ -88,6 +88,15 @@ class Auth(unittest.TestCase):
         self.assertEqual(body["articles"], [])
         self.assertEqual(body["cves"], [])
 
+    def test_field_names_only_grow(self):
+        """The n8n workflow reads these names: new fields may be added, none renamed or removed."""
+        from app.schemas import DigestArticle, DigestCve
+
+        self.assertLessEqual({"id", "title", "source", "url", "published_at", "vendor", "severity", "cve_ids", "summary"},
+                             set(DigestArticle.model_fields))
+        self.assertLessEqual({"id", "published_at", "vendor", "product", "cvss_score", "cvss_vector", "in_kev", "epss"},
+                             set(DigestCve.model_fields))
+
     def test_hours_bounds(self):
         with _settings(KEY):
             h = {"X-API-Key": KEY}
@@ -169,12 +178,14 @@ class Data(unittest.IsolatedAsyncioTestCase):
                 url = f"https://news.example/{uuid.uuid4().hex}"
                 at = now - timedelta(hours=hours_ago)
                 src = kw.pop("src", outlet)
-                return Item(headline=headline, primary_url=url, last_event_at=at, category=Category.news,
+                kw.setdefault("category", Category.news)
+                return Item(headline=headline, primary_url=url, last_event_at=at,
                             sources=[ItemSource(source=src, url=url, title=headline, published_at=at)], **kw)
 
             new = row("FortiOS flaw exploited", 2, vendor_id=vendor.id, cve_id="CVE-2026-0001",
-                      severity="critical", summary="Attackers exploit a FortiOS flaw.")
-            again = row("Old flaw back in the news", 4)
+                      severity="critical", summary="Attackers exploit a FortiOS flaw.",
+                      cvss=9.8, kev=True, category=Category.vulnerability)
+            again = row("Old flaw back in the news", 4, exploited=True)
             plain = row("Plain news", 5, summary="")
             follow_up = row("FortiOS follow-up", 20, vendor_id=vendor.id)
             old = row("Last week", 100)
@@ -215,8 +226,15 @@ class Data(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((a.source, a.vendor, a.severity.value), ("Example News", "Fortinet", "critical"))
         self.assertEqual(a.cve_ids, ["CVE-2026-0001", "CVE-2026-0002"])
         self.assertEqual(a.summary, "Attackers exploit a FortiOS flaw.")
-        self.assertIsNone(out.articles[2].summary)
-        self.assertEqual(out.articles[2].cve_ids, [])
+        self.assertEqual((a.vendor_slug, a.category.value, a.in_kev, a.exploited, a.cvss_score),
+                         ("fortinet", "vulnerability", True, False, 9.8))
+        plain = out.articles[2]
+        self.assertIsNone(plain.summary)
+        self.assertEqual(plain.cve_ids, [])
+        # A plain news row has no vendor tag and no CVE: the fields are empty, not missing.
+        self.assertEqual((plain.vendor, plain.vendor_slug, plain.severity, plain.category.value, plain.in_kev,
+                          plain.exploited, plain.cvss_score), (None, None, None, "news", False, False, None))
+        self.assertTrue(out.articles[1].exploited)
         self.assertEqual(len((await self._digest(hours=168)).articles), 5)
 
     async def test_window_board_is_the_default_and_goes_by_row_time(self):
@@ -235,6 +253,8 @@ class Data(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((scored.vendor, scored.product, scored.cvss_score, scored.in_kev, scored.epss),
                          ("Fortinet", "FortiOS", 9.8, True, 0.42))
         self.assertEqual((by_id["CVE-2026-0002"].vendor, by_id["CVE-2026-0002"].product), ("Acme", "Widget"))
+        # vendor_slug only for a seeded vendor: Fortinet is, Acme (from the KEV catalog) is not.
+        self.assertEqual((scored.vendor_slug, by_id["CVE-2026-0002"].vendor_slug), ("fortinet", None))
         # A 3h window drops the 4h-old row's CVEs and still lists the twice-linked one once.
         self.assertEqual([c.id for c in (await self._digest(hours=3)).cves], ["CVE-2026-0002", "CVE-2026-0001"])
         # A week takes in the 100h-old row too.

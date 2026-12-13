@@ -259,6 +259,13 @@ class DigestArticle(BaseModel):
     severity: Severity | None  # the displayed CVE's; null for rows without a scored CVE
     cve_ids: list[str]
     summary: str | None
+    # Added 2026-12-12, all from the row as the site shows it. Most rows are plain news with no
+    # vendor tag and no CVE, so vendor, severity and cve_ids are empty on them by design.
+    vendor_slug: str | None  # the tag's slug: the key for /logo/{vendor} and for ?stack=
+    category: Category
+    in_kev: bool  # the row's displayed CVE is in CISA's KEV catalog
+    exploited: bool  # a headline reports exploitation and no CVE is known yet
+    cvss_score: float | None  # the displayed CVE's base score
 
 
 class DigestCve(BaseModel):
@@ -270,6 +277,7 @@ class DigestCve(BaseModel):
     cvss_vector: str | None
     in_kev: bool
     epss: float | None
+    vendor_slug: str | None  # set when vendor is one of the seeded vendors (added 2026-12-12)
 
 
 class Digest(BaseModel):

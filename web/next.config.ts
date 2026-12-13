@@ -38,6 +38,9 @@ const nextConfig: NextConfig = {
       // scripts/make-og.py), cached for 30 days. Not "immutable": the name never changes, so a new
       // banner has to be able to replace it.
       { source: "/brief-banner.gif", headers: [{ key: "Cache-Control", value: "public, max-age=2592000" }] },
+      // The email's tiled background: one #0b0b0c pixel (public/px-dark.png). The color is in the
+      // name's promise, so it can be cached for good; a different color would be a different file.
+      { source: "/px-dark.png", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
     ];
   },
 };

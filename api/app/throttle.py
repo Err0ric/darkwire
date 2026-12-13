@@ -27,7 +27,6 @@ variable (401 otherwise, and always when the variable is unset) and has its own 
 keys is limited too.
 """
 
-import hashlib
 import hmac
 import logging
 import math
@@ -115,9 +114,11 @@ def require_digest(request: Request) -> None:
 
 
 def digest_key(request: Request) -> str:
-    """The /digest bucket: one per valid key (its hash, never the key), else one per client IP."""
+    """The /digest bucket: one for the valid key, else one per client IP. There is a single key
+    (DIGEST_API_KEY), so its bucket needs no name derived from the key: nothing of the key, not
+    even a hash, is kept in the limiter or written to the 429 log line."""
     if is_digest(request):
-        return "key:" + hashlib.sha256(request.headers["x-api-key"].encode()).hexdigest()[:16]
+        return "key"
     return "ip:" + client_ip(request)
 
 

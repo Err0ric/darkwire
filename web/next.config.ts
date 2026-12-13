@@ -32,7 +32,13 @@ const nextConfig: NextConfig = {
     ]
   },
   async headers() {
-    return [{ source: "/:path*", headers: SECURITY_HEADERS }];
+    return [
+      { source: "/:path*", headers: SECURITY_HEADERS },
+      // The email banner: a fixed name (public/brief-banner.gif, the current og GIF, written by
+      // scripts/make-og.py), cached for 30 days. Not "immutable": the name never changes, so a new
+      // banner has to be able to replace it.
+      { source: "/brief-banner.gif", headers: [{ key: "Cache-Control", value: "public, max-age=2592000" }] },
+    ];
   },
 };
 

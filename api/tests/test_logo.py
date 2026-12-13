@@ -41,6 +41,15 @@ class Logo(unittest.TestCase):
         self.assertEqual(r.content, LOGOS[("palo-alto-networks", 32)])
         self.assertNotEqual(r.content, LOGOS[(SHIELD, 32)])
 
+    def test_head_answers_like_get_without_the_body(self):
+        get = self.client.get("/logo/linux")
+        head = self.client.head("/logo/linux")
+        self.assertEqual(head.status_code, 200)
+        self.assertEqual(head.content, b"")
+        for name in ("content-type", "cache-control", "content-length", "x-logo"):
+            self.assertEqual(head.headers[name], get.headers[name], name)
+        self.assertEqual(self.client.head("/logo/microsoft").headers["x-logo"], "fallback")
+
     def test_2x(self):
         r = self.client.get("/logo/linux?size=64")
         self.assertEqual(_size(r.content), (64, 64))

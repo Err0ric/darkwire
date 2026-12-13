@@ -80,6 +80,11 @@ async def digest(
             severity=i.severity,
             cve_ids=cve_ids.get(i.id, []),
             summary=i.summary or None,  # "" means the model declined or its output was discarded
+            vendor_slug=i.vendor.slug if i.vendor else None,
+            category=i.category,
+            in_kev=i.kev,
+            exploited=i.exploited,
+            cvss_score=float(i.cvss) if i.cvss is not None else None,
         )
         for i in items
     ]
@@ -117,6 +122,7 @@ async def digest(
     if rows:
         known = await known_vendors(session)
         kev_names = await kev_vendor_products(session, [c.id for c, *_ in rows])
+        slugs = {name: slug for name, slug in (await session.execute(select(Vendor.name, Vendor.slug))).all()}
         for cve, row_vendor, cna in rows:
             vendor_name, product = resolve_names(cve, cna, row_vendor, known, kev_names)
             cves.append(
@@ -129,6 +135,7 @@ async def digest(
                     cvss_vector=cve.cvss_vector,
                     in_kev=cve.kev,
                     epss=cve.epss,
+                    vendor_slug=slugs.get(vendor_name) if vendor_name else None,
                 )
             )
 

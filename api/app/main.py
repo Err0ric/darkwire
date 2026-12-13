@@ -10,7 +10,7 @@ from app.config import get_settings
 from app.db import SessionLocal, engine
 from app.enrich import schedule as schedule_enrich
 from app.ingest import scheduler, start_scheduler
-from app.routers import activity, cves, digest, feed, kev, services, status, vendors
+from app.routers import activity, cves, digest, feed, kev, logo, services, status, vendors
 from app.services import schedule as schedule_services
 from app.seed import seed
 from app.throttle import limiter, rate_limited
@@ -53,11 +53,12 @@ ALLOWED_ORIGINS = [
     "http://127.0.0.1:3000",
 ]
 app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS, allow_methods=["GET"], allow_headers=[])
-for r in (feed.router, cves.router, kev.router, vendors.router, status.router, services.router, activity.router, digest.router):
+for r in (feed.router, cves.router, kev.router, vendors.router, status.router, services.router, activity.router, digest.router, logo.router):
     app.include_router(r)
 
 
-# Every response: HSTS, no sniffing, no referrer, never cached (the data is live). The Server banner
+# Every response: HSTS, no sniffing, no referrer, never cached (the data is live; only the static
+# /logo images are cacheable). The Server banner
 # is off at uvicorn (--no-server-header in railway.json).
 SECURITY_HEADERS = {
     # HTTPS only (Railway's edge redirects plain HTTP). No preload directive on the API host.
@@ -72,6 +73,9 @@ SECURITY_HEADERS = {
 async def security_headers(request: Request, call_next):
     response = await call_next(request)
     for name, value in SECURITY_HEADERS.items():
+        # /logo images are static and public: they keep the week-long Cache-Control they set.
+        if name == "Cache-Control" and request.url.path.startswith("/logo/"):
+            continue
         response.headers[name] = value
     return response
 

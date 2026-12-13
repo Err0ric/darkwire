@@ -335,6 +335,9 @@ def main():
     (PUBLIC / names["gif"]).write_bytes(gif)
     (ROOT / "lib" / "og-images.json").write_text(json.dumps({k: "/" + v for k, v in names.items()}, indent=2) + "\n", encoding="utf-8")
     (ROOT.parent / "docs" / "banner.png").write_bytes(png)  # the README banner, a stable path
+    # The same GIF again under a name that never changes, for HTML email (the Darkwire Brief):
+    # a mail already sent cannot follow a renamed file. tests/unit/banner.test.ts checks the two match.
+    (PUBLIC / "brief-banner.gif").write_bytes(gif)
     for name in ("app/favicon.ico", "app/icon.svg", "app/apple-icon.png", "public/icon-192.png", "public/icon-512.png", f"public/{names['png']}", f"public/{names['gif']}"):
         print(name, (ROOT / name).stat().st_size)
 

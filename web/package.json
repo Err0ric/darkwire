@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "og": "python scripts/make-og.py",
+    "logos": "node scripts/make-logos.mjs",
     "test": "node --test \"tests/unit/*.test.ts\"",
     "test:e2e": "playwright test"
   },

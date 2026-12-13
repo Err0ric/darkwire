@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     # Optional. Server-rendered page requests from the web app carry it and skip the per-IP
     # read bucket. Set the same value as API_SERVER_TOKEN on Vercel.
     ssr_token: str | None = None
+    # Optional. Turns on the private GET /digest: requests must send it as X-API-Key. Unset, the
+    # endpoint answers 401 to everyone.
+    digest_api_key: str | None = None
     # The live merge rules of 2026-10-25 (WIRE_FIXES.md P1): reading item_cves.subject when
     # merging, "tracked as" subject CVEs, KEV alerts re-homing. LIVE_MERGE_RULES=false turns all
     # three off (read at start: Railway restarts the service when a variable changes). Flags are

@@ -245,3 +245,35 @@ class Activity(BaseModel):
     hours: list[ActivityHour]  # 24, oldest first; the last is the current hour
     peak_7d: int  # the busiest single hour of the last 7 days (the trace's scale)
     events: list[BoardEventOut]  # newest first
+
+
+class DigestArticle(BaseModel):
+    """One board row (a cluster of articles about one story), as /digest returns it."""
+
+    id: int
+    title: str  # the row's headline
+    source: str | None  # the outlet of the row's primary article
+    url: str  # the primary article
+    published_at: datetime  # the row's time: its earliest news source
+    vendor: str | None
+    severity: Severity | None  # the displayed CVE's; null for rows without a scored CVE
+    cve_ids: list[str]
+    summary: str | None
+
+
+class DigestCve(BaseModel):
+    id: str
+    published_at: datetime | None  # NVD's publish date; null (window=board only) until NVD has it
+    vendor: str | None
+    product: str | None
+    cvss_score: float | None
+    cvss_vector: str | None
+    in_kev: bool
+    epss: float | None
+
+
+class Digest(BaseModel):
+    generated_at: datetime
+    window_hours: int
+    articles: list[DigestArticle]
+    cves: list[DigestCve]

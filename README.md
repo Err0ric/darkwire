@@ -114,6 +114,7 @@ Environment variables (see the `.env.example` files; all but the first are optio
 | api | `ANTHROPIC_API_KEY` | Row summaries |
 | api | `AUDIT_TOKEN` | Unlocks the feed audit tool (`python -m app.audit`) |
 | api | `SSR_TOKEN` | Lets server renders skip the per-IP rate limit |
+| api | `DIGEST_API_KEY` | Turns on the private `GET /digest?hours=&window=board\|nvd` (sent as `X-API-Key`) |
 | api | `INGEST_ENABLED`, `INGEST_INTERVAL_MINUTES`, `ENRICH_INTERVAL_MINUTES` | Scheduling |
 | web | `NEXT_PUBLIC_API_URL` | The API's URL |
 | web | `API_SERVER_TOKEN` | Same value as `SSR_TOKEN`, server-only |

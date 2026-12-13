@@ -71,6 +71,44 @@ def _vendor_product(
     return None, None
 
 
+async def known_vendors(session: AsyncSession) -> dict[str, str]:
+    """Normalized seeded vendor slugs, names and aliases -> the vendor's display name."""
+    known: dict[str, str] = {}
+    for sv in (await session.scalars(select(Vendor))).all():
+        for key in (sv.slug, sv.name, *(sv.aliases or [])):
+            known.setdefault(_norm(key), sv.name)
+    return known
+
+
+async def kev_vendor_products(session: AsyncSession, cve_ids: list[str]) -> dict[str, tuple[str | None, str | None]]:
+    """CISA's vendor and product for the CVEs that are in the KEV catalog."""
+    if not cve_ids:
+        return {}
+    rows = await session.execute(
+        select(KevEntry.cve_id, KevEntry.vendor, KevEntry.product).where(KevEntry.cve_id.in_(cve_ids))
+    )
+    return {k.cve_id: (k.vendor, k.product) for k in rows.all()}
+
+
+def resolve_names(
+    cve: Cve, cna: list | None, row_vendor: Vendor | None, known: dict[str, str],
+    kev_names: dict[str, tuple[str | None, str | None]],
+) -> tuple[str | None, str | None]:
+    """The vendor and product shown for a CVE (/cves and /digest): CPE, else the CNA, else the
+    KEV catalog; the row's vendor tag only when none of those say."""
+    vendor_name, product = _vendor_product(cve.cpes, cna, known)
+    kv = kev_names.get(cve.id, (None, None))[0]
+    if vendor_name and kv and _norm(kv) == _norm(vendor_name) and _norm(vendor_name) not in known:
+        vendor_name = kv  # CISA's casing ("MikroTik") over a CPE slug's ("Mikrotik")
+    if not vendor_name and not product and cve.id in kev_names:
+        # CISA's catalog names vendor and product for every KEV entry.
+        kv, kp = kev_names[cve.id]
+        vendor_name, product = (known.get(_norm(kv)) or kv) if kv else None, kp
+    if not vendor_name and not product and row_vendor:
+        vendor_name = row_vendor.name  # only the row's tag is known
+    return vendor_name, product
+
+
 @router.get("/cves", response_model=list[CveRow])
 @read_limit
 @heavy_limit
@@ -113,32 +151,11 @@ async def cves(
     stmt = stmt.limit(limit).offset(offset)
 
     rows = (await session.execute(stmt)).all()
-    known: dict[str, str] = {}
-    for sv in (await session.scalars(select(Vendor))).all():
-        for key in (sv.slug, sv.name, *(sv.aliases or [])):
-            known.setdefault(_norm(key), sv.name)
-    kev_names = {
-        k.cve_id: (k.vendor, k.product)
-        for k in (
-            await session.execute(
-                select(KevEntry.cve_id, KevEntry.vendor, KevEntry.product).where(
-                    KevEntry.cve_id.in_([c.id for c, *_ in rows])
-                )
-            )
-        ).all()
-    }
+    known = await known_vendors(session)
+    kev_names = await kev_vendor_products(session, [c.id for c, *_ in rows])
     out = []
     for cve, item_id, v, cna in rows:
-        vendor_name, product = _vendor_product(cve.cpes, cna, known)
-        kv = kev_names.get(cve.id, (None, None))[0]
-        if vendor_name and kv and _norm(kv) == _norm(vendor_name) and _norm(vendor_name) not in known:
-            vendor_name = kv  # CISA's casing ("MikroTik") over a CPE slug's ("Mikrotik")
-        if not vendor_name and not product and cve.id in kev_names:
-            # CISA's catalog names vendor and product for every KEV entry.
-            kv, kp = kev_names[cve.id]
-            vendor_name, product = (known.get(_norm(kv)) or kv) if kv else None, kp
-        if not vendor_name and not product and v:
-            vendor_name = v.name  # only the row's tag is known
+        vendor_name, product = resolve_names(cve, cna, v, known, kev_names)
         out.append(
             CveRow(
                 id=cve.id,

@@ -20,6 +20,11 @@ Server rendering: the web app's pages call the API from Vercel's servers, which 
 IPs among all visitors. With SSR_TOKEN set on Railway and API_SERVER_TOKEN set on Vercel to
 the same value, those calls send X-SSR-Token and skip the READ bucket. Unset, they are limited
 like anyone else.
+
+Digest: GET /digest is private. It needs the X-API-Key header matching the DIGEST_API_KEY
+variable (401 otherwise, and always when the variable is unset) and has its own bucket,
+30/minute per key. A request without a valid key is counted per client IP instead, so guessing
+keys is limited too.
 """
 
 import hmac
@@ -39,6 +44,7 @@ log = logging.getLogger(__name__)
 
 READ = "120/minute"
 HEAVY = "10/minute"
+DIGEST = "30/minute"
 PUBLIC_MAX_LIMIT = 100
 
 
@@ -98,6 +104,24 @@ def is_server_render(request: Request) -> bool:
     return _token_ok(request, "x-ssr-token", get_settings().ssr_token)
 
 
+def is_digest(request: Request) -> bool:
+    return _token_ok(request, "x-api-key", get_settings().digest_api_key)
+
+
+def require_digest(request: Request) -> None:
+    if not is_digest(request):
+        raise HTTPException(401, "missing or invalid API key")
+
+
+def digest_key(request: Request) -> str:
+    """The /digest bucket: one for the valid key, else one per client IP. There is a single key
+    (DIGEST_API_KEY), so its bucket needs no name derived from the key: nothing of the key, not
+    even a hash, is kept in the limiter or written to the 429 log line."""
+    if is_digest(request):
+        return "key"
+    return "ip:" + client_ip(request)
+
+
 def is_heavy(request: Request) -> bool:
     q = request.query_params
     if q.get("all_sources", "").lower() in ("1", "true", "yes"):
@@ -142,6 +166,7 @@ def _ssr_exempt(request: Request) -> bool:
 
 read_limit = limiter.shared_limit(READ, scope="read", exempt_when=_ssr_exempt)
 heavy_limit = limiter.limit(HEAVY, exempt_when=lambda request: not is_heavy(request))
+digest_limit = limiter.limit(DIGEST, key_func=digest_key)
 
 
 def rate_limited(request: Request, exc: RateLimitExceeded) -> JSONResponse:

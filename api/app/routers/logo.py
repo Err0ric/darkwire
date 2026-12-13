@@ -29,6 +29,8 @@ for _f in sorted(_DIR.glob("*.png")):
     LOGOS[(_name, _size)] = _f.read_bytes()
 
 
+# HEAD too: link checkers, some image proxies and `curl -I` ask for the headers first.
+@router.head("/logo/{vendor:path}", include_in_schema=False)
 @router.get("/logo/{vendor:path}", response_class=Response, responses={200: {"content": {"image/png": {}}}})
 @read_limit
 async def logo(request: Request, vendor: str, size: int = Query(32, description="32 or 64 (for 2x screens)")) -> Response:

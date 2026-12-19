@@ -6,7 +6,11 @@ import { feedQuery, parseSeverity, stackCriticalQuery, TABS, type Filters, type 
 import { parseStack } from "@/lib/stack"
 import { getElsewhere, getFeed, getKev, getServices, getStatus, getVendors } from "@/lib/api"
 
-export const metadata: Metadata = { title: "wire" }
+export const metadata: Metadata = {
+  title: "wire",
+  description: "The full board: security news and CVEs in one merged feed, tagged by vendor, scored by CVSS and flagged by KEV.",
+  alternates: { canonical: "/wire" },
+}
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? ""
 

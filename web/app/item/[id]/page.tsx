@@ -18,8 +18,9 @@ async function load(id: string) {
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
-  const item = await load((await params).id).catch(() => null)
-  return item ? { title: item.headline } : {}
+  const { id } = await params
+  const item = await load(id).catch(() => null)
+  return item ? { title: item.headline, alternates: { canonical: `/item/${encodeURIComponent(id)}` } } : {}
 }
 
 // Permalink: one row, already expanded.

@@ -20,8 +20,14 @@ async function load(slug: string) {
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
-  const { vendor } = await load((await params).slug).catch(() => ({ vendor: null }))
-  return vendor ? { title: vendor.name } : {}
+  const { slug } = await params
+  const { vendor } = await load(slug).catch(() => ({ vendor: null }))
+  if (!vendor) return {}
+  return {
+    title: vendor.name,
+    description: `Security news and CVEs tagged to ${vendor.name} over the last 14 days.`,
+    alternates: { canonical: `/vendor/${vendor.slug}` },
+  }
 }
 
 export default async function VendorPage({ params }: { params: Promise<{ slug: string }> }) {

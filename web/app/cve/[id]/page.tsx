@@ -25,7 +25,8 @@ async function load(raw: string) {
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params
   const item = await load(id).catch(() => null)
-  return item ? { title: `${decodeURIComponent(id).toUpperCase()}: ${item.headline}` } : {}
+  const cve = decodeURIComponent(id).toUpperCase()
+  return item ? { title: `${cve}: ${item.headline}`, alternates: { canonical: `/cve/${encodeURIComponent(cve)}` } } : {}
 }
 
 // Permalink for a CVE: its row, already expanded.

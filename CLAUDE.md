@@ -27,9 +27,11 @@ This file is the spec. Measurements and tuning values live in the code (componen
 | `/services` | Third-party service status: what is impacted now, and 24 hours of history per service. |
 | `/sources` | Every feed we ingest, how tagging works, what KEV and EPSS mean. Plain, not a pitch. (Not built yet.) |
 | `/feed.xml`, `/feed.json` | Our own output for other people's tools. (Not built yet.) |
+| `/robots.txt`, `/sitemap.xml`, `/.well-known/security.txt` | For crawlers and security researchers (`web/lib/site.ts`). The sitemap lists the static pages and one page per vendor, never permalinks. |
 
 No pricing, login, signup, newsletter, about-us hero, or footer CTA. Ever.
 
+- Every page sets its own meta description and a canonical address without `?stack=`, `?theme=` or any other query, so a shared stack link is not indexed as its own page.
 - Every page has exactly one H1 and the same page header (`PageHeader`): the title in the wire clock's slot, the counts line under it. The wire's clock is its title.
 - A page that cannot render (usually the API not answering) shows the same header titled "Feed unreachable" with "Try again" and "Home", never the framework's default screen.
 - Nav, on every page: the wordmark; `WIRE` (a small outlined button, red outline on `/wire`) and Vendors; on the right `Services` (a status dot only when something is wrong, the detail in an instant tooltip), `CVEs`, the UTC time (not on `/` or `/wire`, which show their own), "Synced N min ago", and the theme picker (an icon, never a dot).

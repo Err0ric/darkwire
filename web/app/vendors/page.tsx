@@ -6,7 +6,11 @@ import { SiteFooter } from "@/components/SiteFooter"
 import { VendorList } from "@/components/VendorList"
 import { getVendors } from "@/lib/api"
 
-export const metadata: Metadata = { title: "Vendors" }
+export const metadata: Metadata = {
+  title: "Vendors",
+  description: "Pick the vendors in your stack and filter the board to them. No account needed.",
+  alternates: { canonical: "/vendors" },
+}
 
 // Every vendor we tag, alphabetical, with rows in the last 7 days. Each opens the wire filtered
 // to it and can be added to your stack (?stack=, no account).

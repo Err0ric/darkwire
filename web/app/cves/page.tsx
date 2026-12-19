@@ -7,7 +7,11 @@ import { SiteFooter } from "@/components/SiteFooter"
 import { getCves, type CveRow } from "@/lib/api"
 import { parseFilters } from "@/lib/cve-filters"
 
-export const metadata: Metadata = { title: "CVEs" }
+export const metadata: Metadata = {
+  title: "CVEs",
+  description: "Every CVE on the board in one sortable table, with CVSS, EPSS, KEV and patch status.",
+  alternates: { canonical: "/cves" },
+}
 
 // The API serves at most 100 rows a request: read up to 500 in pages.
 const PAGE = 100

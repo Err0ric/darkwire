@@ -31,7 +31,7 @@ jobs:
           PY
           for l in live beside under; do
             j=$(gh api repos/$GITHUB_REPOSITORY/actions/runs/51644481036/jobs --jq ".jobs[]|select(.name==\"web ($l)\")|.id")
-            gh api repos/$GITHUB_REPOSITORY/actions/jobs/$j/logs > /tmp/$l.log
+            curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/$GITHUB_REPOSITORY/actions/jobs/$j/logs -o /tmp/$l.log
             python3 -I /tmp/unpack.py /tmp/p /tmp/$l.log && gunzip -c /tmp/p/preview.html.gz > /tmp/p/$l.html
           done
           cp preview/index.html /tmp/p/ && ls -la /tmp/p/*.html

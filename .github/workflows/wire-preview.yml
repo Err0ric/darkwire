@@ -58,9 +58,9 @@ jobs:
               await f.locator("[data-trace] button").last().click(); log.push("spike " + (await see()))
               await f.locator('input[type="search"]').fill("microsoft"); log.push("search " + (await see()))
               await f.locator('input[type="search"]').fill(""); log.push("clear " + (await see()))
-              await f.getByRole("combobox").click(); await page.waitForTimeout(200); log.push("vendor: " + (await page.locator("#say").innerText()))
+              await f.locator("[aria-label=Vendor]").first().click(); await page.waitForTimeout(200); log.push("vendor: " + (await page.locator("#say").innerText()))
             }
-            await page.frames()[3].locator("body").press("h"); log.push("bar hidden " + (await page.locator("#bar").isHidden()))
+            await page.frames()[3].locator("body").press("h"); await page.waitForTimeout(300); log.push("bar hidden " + (await page.locator("#bar").isHidden()))
             console.log("WRAP", w, log.join(", "), "errors", JSON.stringify(bad))
             await page.close()
           }

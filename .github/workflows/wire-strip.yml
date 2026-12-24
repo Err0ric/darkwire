@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        line: [faint]
+        line: [final]
     defaults:
       run:
         working-directory: web
@@ -34,6 +34,10 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
+      - run: npm run lint
+        if: ${{ !cancelled() }}
+      - run: npm test
+        if: ${{ !cancelled() }}
       - run: npm run build
         if: ${{ !cancelled() }}
       - run: npx playwright install --with-deps chromium
@@ -59,120 +63,48 @@ jobs:
           nohup node /tmp/cache.mjs > /tmp/cache.log 2>&1 &
           nohup npm start > /tmp/site.log 2>&1 &
           for i in $(seq 1 30); do curl -sf -o /dev/null localhost:3000/wire && exit 0; sleep 1; done; cat /tmp/site.log; exit 1
-      - name: Saved copy of the page
-        run: |
-          cat > snap.mjs <<'JS'
-          import { chromium } from "@playwright/test"
-          import { writeFileSync } from "node:fs"
-          const api = async (p) => (await fetch("http://localhost:8000" + p)).json()
-          const browser = await chromium.launch()
-          const page = await browser.newPage({ viewport: { width: 1800, height: 1010 } })
-          const byCve = {}
-          page.on("response", async (r) => { if (r.url().includes("/cves?")) for (const c of await r.json().catch(() => [])) if (c.vendor_name) byCve[c.id] = c.vendor_name })
-          await page.emulateMedia({ reducedMotion: "reduce" })
-          await page.goto("http://localhost:3000/wire", { waitUntil: "networkidle" })
-          await page.waitForTimeout(4000)
-          const now = Date.now()
-          const [feed, vendors, kev] = [await api("/feed?limit=100"), await api("/vendors?sort=active"), await api("/kev?days=7")]
-          const parts = () => page.evaluate(() => {
-            const strip = document.getElementById("trending-title").closest(".grid")
-            return { strip: strip.firstElementChild.innerHTML, tabs: document.getElementById("stories").nextElementSibling.innerHTML, feed: document.querySelector('aside[aria-label="Context"]').previousElementSibling.innerHTML }
-          })
-          const states = { all: await parts() }
-          const html = await page.evaluate(() => {
-            const d = document.documentElement.cloneNode(true)
-            d.querySelectorAll("script,link,style,noscript,meta,next-route-announcer,title").forEach((e) => e.remove())
-            return { attrs: [...document.documentElement.attributes].map((a) => [a.name, a.value]), body: d.querySelector("body").outerHTML }
-          })
-          let css = await page.evaluate(() => [...document.styleSheets].map((s) => [...s.cssRules].map((r) => r.cssText).join("\n")).join("\n"))
-          for (const url of new Set([...css.matchAll(/url\("?([^")]+\.woff2[^")]*)"?\)/g)].map((m) => m[1]))) {
-            const at = new URL(url, "http://localhost:3000/_next/static/css/x.css").href.replace(/.*\/_next\/static\/(css\/)?/, "http://localhost:3000/_next/static/")
-            const res = await fetch(at)
-            console.log("font", url, res.status)
-            if (res.ok) css = css.replaceAll(url, "data:font/woff2;base64," + Buffer.from(await res.arrayBuffer()).toString("base64"))
-          }
-          const open = {}
-          const openRows = async (most) => {
-            const ids = (await page.locator("article:has(button[aria-expanded])").evaluateAll((e) => e.map((x) => x.id))).filter((i) => !open[i]).slice(0, most)
-            for (const id of ids) {
-              const b = page.locator(`#${id} button[aria-expanded]`)
-              await b.click()
-              await page.waitForTimeout(620)
-              open[id] = await page.locator(`#${id}`).evaluate((e) => e.outerHTML)
-              await b.click()
-            }
-          }
-          await openRows(60)
-          const visit = async (key, button) => {
-            await button.click()
-            await page.waitForTimeout(1500)
-            await page.evaluate(() => document.activeElement?.blur())
-            await page.mouse.move(2, 2)
-            states[key] = await parts()
-            await openRows(20)
-          }
-          const strip = page.getByRole("region", { name: /trending|severity/i }).getByRole("button")
-          for (let i = 0; i < (await strip.count()); i++) { await visit("s" + i, strip.nth(i)); await strip.nth(i).click(); await page.waitForTimeout(500) }
-          const tabs = page.getByRole("navigation", { name: "Categories" }).getByRole("button")
-          for (let i = 1; i < (await tabs.count()); i++) await visit("t" + i, tabs.nth(i))
-          const items = feed.items.map(({ id, last_event_at, severity, kev, exploited, stale, category, vendor, cve_id, cvss, headline }) => ({ id, last_event_at, severity, kev, exploited, stale, category, vendor: vendor && { name: vendor.name, slug: vendor.slug }, cve_id, cvss, headline }))
-          for (const k of kev) if (k.vendor) byCve[k.cve_id] = k.vendor
-          const out = { now, html, css, states, open, items, vendors: vendors.map(({ slug, items_7d }) => ({ slug, items_7d })), byCve }
-          console.log("states", Object.keys(states).join(), "open", Object.keys(open).length, "bad", Object.values(open).filter((h) => /unreachable|could not|couldn/i.test(h)).length, "bytes", JSON.stringify(out).length)
-          writeFileSync("snap.json", JSON.stringify(out))
-          await browser.close()
-          JS
-          node snap.mjs
-          node preview/build.mjs
-      - name: Try the saved copy
+      - name: Pictures
+        if: ${{ !cancelled() }}
         run: |
           mkdir -p shots
-          cat > try.mjs <<'JS'
+          cat > shots.mjs <<'JS'
           import { chromium } from "@playwright/test"
           const browser = await chromium.launch()
-          for (const [w, h, s] of [[1800, 1010, 2], [2536, 1277, 1], [390, 844, 2]]) {
+          const problems = []
+          const V = process.env.NEXT_PUBLIC_LINE
+          for (const [w, h, s] of [[2536, 1277, 1], [1800, 1010, 2], [1920, 1080, 1], [1440, 900, 1], [1280, 720, 1], [820, 1180, 1], [390, 844, 2], [3440, 1440, 1]]) {
             const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: s })
-            const bad = []
-            page.on("console", (m) => m.type() === "error" && bad.push(m.text()))
-            page.on("pageerror", (e) => bad.push(e.message))
-            await page.goto("file://" + process.cwd() + "/preview.html")
-            await page.waitForTimeout(1500)
-            const see = () => page.evaluate(() => ({ rows: document.querySelectorAll("article").length, open: document.querySelectorAll('article [aria-expanded="true"]').length, base: getComputedStyle(document.getElementById("base")).display, wide: document.documentElement.scrollWidth - innerWidth, y: Math.round(scrollY), pressed: [...document.querySelectorAll('main [aria-pressed="true"]')].map((e) => e.innerText.replace(/\s+/g, " ")).join() }))
-            console.log("TRY", w, "start", JSON.stringify(await see()))
-            await page.screenshot({ path: `shots/p-${w}-top.jpg`, quality: 86 })
-            await page.getByRole("button", { name: "No line" }).click()
-            console.log("TRY", w, "no line", JSON.stringify(await see()))
-            await page.locator("article [role=group]").nth(3).click({ position: { x: 5, y: 10 } })
-            console.log("TRY", w, "row", JSON.stringify(await see()))
-            await page.locator("article [role=group]").nth(3).click({ position: { x: 5, y: 10 } })
-            console.log("TRY", w, "row closed", JSON.stringify(await see()))
-            const n = await page.locator("[data-trace] button").count()
-            let ok = 0
-            for (let i = 0; i < n; i++) { await page.evaluate(() => scrollTo(0, 0)); await page.locator("[data-trace] button").nth(i).click(); if ((await see()).open > 0) ok++; await page.evaluate(() => document.querySelectorAll('article [aria-expanded="true"]').forEach((b) => b.click())) }
-            console.log("TRY", w, "spikes opened", ok, "of", n)
-            await page.evaluate(() => scrollTo(0, 0))
-            await page.locator("[data-trace] button[tabindex='0']").last().hover()
-            await page.waitForTimeout(200)
-            await page.screenshot({ path: `shots/p-${w}-hover.jpg`, quality: 80 })
-            await page.mouse.move(3, 3)
-            const strip = page.getByRole("region", { name: /trending|severity/i }).getByRole("button")
-            await strip.nth(0).click(); console.log("TRY", w, "vendor", JSON.stringify(await see()))
-            await strip.nth(0).click(); console.log("TRY", w, "cleared", JSON.stringify(await see()))
-            await page.getByRole("button", { name: "KEV", exact: true }).click(); console.log("TRY", w, "KEV", JSON.stringify(await see()))
-            await page.getByRole("button", { name: "Elsewhere", exact: true }).click(); console.log("TRY", w, "Elsewhere", JSON.stringify(await see()))
-            await page.getByRole("button", { name: "All", exact: true }).click()
-            await page.evaluate(() => scrollTo(0, 900)); await page.waitForTimeout(400)
-            await page.screenshot({ path: `shots/p-${w}-down.jpg`, quality: 80 })
-            console.log("TRY", w, "errors", JSON.stringify(bad))
+            page.on("console", (m) => ["error", "warning"].includes(m.type()) && problems.push(`${w}: ${m.text()}`))
+            page.on("pageerror", (e) => problems.push(`${w}: ${e.message}`))
+            await page.goto("http://localhost:3000/wire", { waitUntil: "networkidle" })
+            await page.waitForTimeout(5000)
+            const at = await page.evaluate(() => ({ first: Math.round(document.querySelector("article").getBoundingClientRect().top), fit: [...document.querySelectorAll("article")].filter((r) => r.getBoundingClientRect().bottom <= innerHeight).length,
+              red: document.querySelectorAll('[data-spike="red"]').length, names: [...document.querySelectorAll("[data-trace] svg g text")].map((t) => t.textContent).join(),
+              cut: [...document.querySelectorAll("section[aria-labelledby] span.truncate")].filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent).join() }))
+            console.log(V, `${w}x${h}`, JSON.stringify(at))
+            await page.screenshot({ path: `shots/${V}-${w}x${h}.jpg`, quality: 86 })
+            const strip = await page.evaluate(() => { const r = document.querySelector("[data-trace]").closest(".grid.pt-5, .grid").getBoundingClientRect(); const all = document.getElementById("trending-title").closest(".grid").getBoundingClientRect(); return { x: all.x, y: all.y, w: all.width, h: all.height, trace: document.querySelector("[data-trace]").getBoundingClientRect().width } })
+            console.log(V, `${w}x${h} strip`, JSON.stringify(strip))
+            if (w === 1800) {
+              await page.screenshot({ path: `shots/${V}-${w}-close.jpg`, quality: 92, clip: { x: strip.x - 24, y: strip.y - 4, width: strip.w + 48, height: strip.h + 24 } })
+              await page.locator('[data-spike="red"]').last().hover()
+              await page.waitForTimeout(400)
+              await page.screenshot({ path: `shots/${V}-${w}-hover.jpg`, quality: 84, clip: { x: 0, y: 0, width: 1800, height: 420 } })
+              await page.getByRole("region", { name: /trending/i }).getByRole("button").first().click()
+              await page.waitForTimeout(1500)
+              await page.mouse.move(5, 5)
+              await page.screenshot({ path: `shots/${V}-${w}x${h}-filtered.jpg`, quality: 84 })
+            }
             await page.close()
           }
+          console.log("problems:", JSON.stringify(problems, null, 1))
           await browser.close()
           JS
-          node try.mjs
-      - name: Out
+          node shots.mjs
+      - name: Pictures as text
         if: always()
-        run: |
-          gzip -k preview.html
-          for f in preview.html.gz shots/*.jpg; do echo "FILE $f"; base64 -w 4000 "$f"; echo ENDFILE; done
-      - run: cat /tmp/cache.log
+        run: for f in shots/*.jpg; do echo "FILE $f"; base64 -w 4000 "$f"; echo ENDFILE; rm "$f"; done
+      - run: npx playwright test --workers=1
+        if: ${{ !cancelled() }}
+      - run: cat /tmp/cache.log; tail -20 /tmp/site.log
         if: always()

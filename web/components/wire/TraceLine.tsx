@@ -12,10 +12,7 @@ import { age } from "@/lib/time"
 
 import css from "./trace.module.css"
 
-// TEMPORARY, while Eric picks: a faint line under the spikes, or none.
-const FAINT_LINE = process.env.NEXT_PUBLIC_LINE !== "none"
-
-/** The last 24 hours, one spike per story. Red: critical, KEV or exploited, named by vendor and
+/** The last 24 hours, one spike per story. Red: critical, KEV or exploited, named by vendor (or not at all) and
  * taller the more stories that vendor has. The pointer or keyboard focus shows a spike's
  * story and CVE; a click opens it in the feed (`onOpen`). Two stories too close to click apart share
  * a target, which opens the taller one: in the feed they are neighbors anyway. */
@@ -82,7 +79,7 @@ export function TraceLine({
           />
         ))}
         <svg role="img" aria-label="Stories over the last 24 hours" viewBox={`0 0 ${size.width} ${size.height}`} className={cn(css.svg, "pointer-events-none relative")} fontSize={size.font}>
-          {FAINT_LINE && <path d={`M0 ${size.base}H${end}`} className={css.base} />}
+          <path d={`M0 ${size.base}H${end}`} className={css.base} />
           <path d={trace.cold} className={css.line} />
           <path d={trace.hot} className={css.hot} />
           {trace.labels.map((l) => (

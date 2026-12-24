@@ -457,7 +457,6 @@ export function WireBoard({ initial }: { initial: WireData }) {
           status={status}
           severity={railSeverity}
           onSeverity={onRailSeverity}
-          query={prefs.query()}
         >
           <TraceLine board={board} status={status} vendors={vendors} kev={kev} onOpen={openStory} />
         </TrendStrip>

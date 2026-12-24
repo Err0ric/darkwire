@@ -86,12 +86,12 @@
   // The bar.
   const bar = $("#bar")
   const note = $("#note")
-  const words = note.textContent
+  const words = note.innerHTML
   let timer
   const say = (text) => {
     note.textContent = text
     clearTimeout(timer)
-    timer = setTimeout(() => (note.textContent = words), 3000)
+    timer = setTimeout(() => (note.innerHTML = words), 3000)
   }
   const line = (on) => {
     document.documentElement.toggleAttribute("data-no-line", !on)

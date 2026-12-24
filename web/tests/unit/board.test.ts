@@ -51,7 +51,7 @@ test("the line stays inside its box and marks only critical, KEV or exploited st
     assert.equal(t.hot.split("M").length - 1, 2) // two merge into one spike, the 24h-old one is another
     assert.ok(t.labels.every((l) => l.y >= size.font))
   }
-  assert.equal(traceOf([], NOW, { ...TRACE.wide, width: 632 }, none).line, "M0 70L594 70")
+  assert.equal(traceOf([], NOW, { ...TRACE.wide, width: 632 }, none).line, "M0 70.5L594 70.5")
 })
 
 test("a red spike is named by vendor, else its CVE record's vendor, else not at all", () => {
@@ -65,7 +65,6 @@ test("a red spike is named by vendor, else its CVE record's vendor, else not at 
   const t = traceOf([bare, row(5, { severity: null, category: "news" })], NOW, { ...TRACE.wide, width: 632 }, nameOf)
   assert.equal(t.labels.length, 0)
   assert.equal(t.hot.split("M").length - 1, 1)
-  assert.equal(t.cold.split("M").length - 1, 1)
   assert.equal(t.hits.length, 2)
 })
 

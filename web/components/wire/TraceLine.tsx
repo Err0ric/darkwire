@@ -12,6 +12,20 @@ import { age } from "@/lib/time"
 
 import css from "./trace.module.css"
 
+// TEMPORARY, while the layout is picked: the line's words under it in the tabs row, or right of it.
+export const UNDER = process.env.NEXT_PUBLIC_LAYOUT === "under"
+
+/** The 24-hour line's words again, for the end of the tabs row under it (the line keeps its own for
+ * screen readers). Gone once that row sticks to the top and the line is off screen. */
+export function TraceWords({ board, status }: { board: ReturnType<typeof useBoard>; status: Status | null }) {
+  return (
+    <div aria-hidden className="mb-[15px] hidden w-(--rail-w) shrink-0 items-baseline justify-end gap-4 text-[13px] leading-5 wide-wire:flex wire-stuck:invisible">
+      <span className="text-[15px] font-medium whitespace-nowrap text-fg">Last 24 hours</span>
+      <Checked checkedAt={board.checkedAt} failed={board.failed} status={status} />
+    </div>
+  )
+}
+
 /** The last 24 hours, one spike per story. Red: critical, KEV or exploited, named by vendor (or not at all) and
  * taller the more stories that vendor has. The pointer or keyboard focus shows a spike's
  * story and CVE; a click opens it in the feed (`onOpen`). Two stories too close to click apart share
@@ -53,7 +67,13 @@ export function TraceLine({
 
   return (
     <section aria-labelledby="trace-title">
-      <div data-trace-head className="flex items-baseline justify-between gap-4 text-[13px] leading-5">
+      <div
+        data-trace-head
+        className={cn(
+          "flex items-baseline justify-between gap-4 text-[13px] leading-5 min-[1280px]:justify-end",
+          UNDER && "wide-wire:sr-only",
+        )}
+      >
         <h2 id="trace-title" className="text-[15px] font-medium whitespace-nowrap text-fg">
           Last 24 hours
         </h2>
@@ -79,8 +99,7 @@ export function TraceLine({
           />
         ))}
         <svg role="img" aria-label="Stories over the last 24 hours" viewBox={`0 0 ${size.width} ${size.height}`} className={cn(css.svg, "pointer-events-none relative")} fontSize={size.font}>
-          <path d={`M0 ${size.base}H${end}`} className={css.base} />
-          <path d={trace.cold} className={css.line} />
+          <path d={trace.line} className={css.line} />
           <path d={trace.hot} className={css.hot} />
           {trace.labels.map((l) => (
             <g key={`${l.text}-${l.x}`}>

@@ -5,6 +5,7 @@ import type { ReactNode } from "react"
 import { cn } from "cn"
 import { ChevronRight } from "lucide-react"
 
+import { UNDER } from "@/components/wire/TraceLine"
 import type { ElsewhereItem, KevRow, Severity, Status, VendorOut } from "@/lib/api"
 import { kevByVendor } from "@/lib/board"
 import { NewDot, type DotState } from "@/lib/dots"
@@ -131,7 +132,14 @@ export function TrendStrip({
       ]
     : []
   return (
-    <div className="grid grid-cols-1 gap-y-3 pt-5 md:pt-6 min-[1280px]:grid-cols-[minmax(0,auto)_minmax(360px,38%)] min-[1280px]:items-end min-[1280px]:justify-between min-[1280px]:gap-x-12 min-[2200px]:grid-cols-[minmax(0,auto)_33%]">
+    <div
+      className={cn(
+        "grid grid-cols-1 gap-y-3 pt-5 md:pt-6 min-[1280px]:grid-cols-[minmax(0,auto)_minmax(360px,38%)] min-[1280px]:items-end min-[1280px]:justify-between min-[1280px]:gap-x-12",
+        UNDER
+          ? "min-[1700px]:grid-cols-[minmax(0,auto)_29%] min-[2200px]:grid-cols-[minmax(0,auto)_26%]"
+          : "wide-wire:grid-cols-[minmax(0,auto)_44%] min-[1700px]:grid-cols-[minmax(0,auto)_39%] min-[2200px]:grid-cols-[minmax(0,auto)_34%]",
+      )}
+    >
       <div className="min-w-0 md:space-y-2">
         <CountLine id="trending-title" title="Trending">
           {active.map((v) => (
@@ -162,14 +170,14 @@ export function TrendStrip({
           </CountLine>
         )}
       </div>
-      <div className={cn("min-w-0", TRACE_BESIDE)}>{children}</div>
+      <div className={cn("min-w-0", !UNDER && TRACE_BESIDE)}>{children}</div>
     </div>
   )
 }
 
-// From 1700px the 24-hour line's words stand left of it, on the same two lines as the counts.
+// The 24-hour line's words stand right of it, on the same two lines as the counts.
 const TRACE_BESIDE =
-  "min-[1700px]:[&>section]:grid min-[1700px]:[&>section]:grid-cols-[10rem_minmax(0,1fr)] min-[1700px]:[&>section]:items-end min-[1700px]:[&_[data-trace-head]]:flex-col min-[1700px]:[&_[data-trace-head]]:items-start min-[1700px]:[&_[data-trace-head]]:gap-2 min-[1700px]:[&_[data-trace-head]]:leading-6"
+  "wide-wire:[&>section]:grid wide-wire:[&>section]:grid-cols-[minmax(0,1fr)_10.5rem] wide-wire:[&>section]:items-end wide-wire:[&_[data-trace-head]]:order-1 wide-wire:[&_[data-trace-head]]:flex-col wide-wire:[&_[data-trace-head]]:items-end wide-wire:[&_[data-trace-head]]:gap-2 wide-wire:[&_[data-trace-head]]:leading-6"
 
 function CountLine({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (

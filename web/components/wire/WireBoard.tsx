@@ -12,7 +12,7 @@ import { ThemePicker } from "@/components/ThemePicker"
 import { Elsewhere, KevByVendor, openRow, SourcesLine, TrendStrip } from "@/components/wire/Rail"
 import { ElsewhereList } from "@/components/wire/ElsewhereList"
 import { Services } from "@/components/wire/Services"
-import { TraceLine } from "@/components/wire/TraceLine"
+import { TraceLine, TraceWords, UNDER } from "@/components/wire/TraceLine"
 import { useBoard } from "@/components/wire/useBoard"
 import { WireHead } from "@/components/wire/WireHead"
 import { CompactClock } from "@/components/wire/CompactClock"
@@ -531,6 +531,10 @@ export function WireBoard({ initial }: { initial: WireData }) {
           <div
             className={cn(
               "mb-4 flex items-center gap-5",
+              // They filter the feed, so they end where it does.
+              stack.length
+                ? cn("min-[1600px]:landscape:ml-auto", UNDER ? "min-[1600px]:landscape:mr-(--col-gap)" : "min-[1600px]:landscape:mr-[calc(var(--col-gap)+var(--rail-w))]")
+                : cn("wide-wire:ml-auto", UNDER ? "wide-wire:mr-(--col-gap)" : "wide-wire:mr-[calc(var(--col-gap)+var(--rail-w))]"),
               stack.length
                 ? "min-[1340px]:mb-[10px] min-[1340px]:shrink-0"
                 : "min-[1200px]:mb-[10px] min-[1200px]:shrink-0",
@@ -567,6 +571,7 @@ export function WireBoard({ initial }: { initial: WireData }) {
               )}
             />
           </div>
+          {UNDER && <TraceWords board={board} status={status} />}
         </div>
 
         {(alert || pending.length > 0) && (

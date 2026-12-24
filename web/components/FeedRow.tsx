@@ -267,7 +267,7 @@ export function FeedRow({
           {/* No CVE, score, bar or badge: the empty columns go, and the headline runs to the age. */}
           {hasData && (
             <>
-              <span className="w-[128px] font-mono text-xs text-muted @max-[760px]:hidden">{item.cve_id}</span>
+              <span className={cn("w-[128px] font-mono text-xs text-muted", sized ? "@max-[900px]:hidden" : "@max-[760px]:hidden")}>{item.cve_id}</span>
               <Score item={item} size={size === "top" ? "text-[20px]" : size === "high" ? "text-[17px]" : undefined} className="w-[56px] text-right" />
               <Bar item={item} cell={size === "top" ? "h-3.5" : undefined} className="ml-[18px]" />
               <Badge item={item} className="ml-5" />

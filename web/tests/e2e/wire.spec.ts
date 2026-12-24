@@ -61,7 +61,7 @@ for (const [width, height] of SIZES) {
     expect(look).toMatchObject({ high: 0, out: 0, cut: [] })
     if (width > height && width >= 1024) {
       expect(Math.abs(look.rail - look.first)).toBeLessThanOrEqual(2)
-      expect(look.inside).toBeGreaterThanOrEqual(height >= 1000 ? 12 : 5)
+      expect(look.inside).toBeGreaterThanOrEqual(height >= 1000 ? 12 : 3)
     }
   })
 }

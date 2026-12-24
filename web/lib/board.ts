@@ -169,7 +169,7 @@ const SPIKE = { held: 74, breach: 32, plain: 22, quiet: 15 } as const
 export interface Trace {
   line: string
   hot: string
-  labels: { x: number; y: number; text: string; /** Where its lead line starts, when it sits above another. */ from: number | null }[]
+  labels: { x: number; y: number; text: string; /** Where its lead line starts, when it sits above another. */ from: number | null; /** Written to the left of its spike. */ left?: boolean }[]
   ticks: { x: number; hour: number }[]
 }
 
@@ -218,14 +218,23 @@ export function traceOf(items: readonly FeedItem[], nowMs: number, size: TraceSi
   line += `L${n(now)} ${base}`
 
   // Names over the red spikes, right to left, so a name never sits on its neighbor's line. Three
-  // levels; a name with no room is left out.
+  // levels; a name with no room is left out. One too close to the right edge goes on the left of its
+  // spike, if no other red spike is under it.
   const labels: Trace["labels"] = []
   const taken = [Infinity, Infinity, Infinity]
   for (const s of [...spikes].reverse()) {
     if (!s.name) continue
-    const end = s.x + s.name.length * size.font * 0.56 + (size.merge > 2 ? 14 : 6)
+    const width = s.name.length * size.font * 0.56 + (size.merge > 2 ? 14 : 6)
+    const end = s.x + width
+    if (end > size.width) {
+      const start = s.x - width
+      if (start < 0 || s.x >= taken[0] || spikes.some((o) => o !== s && o.name && o.x > start && o.x < s.x)) continue
+      taken[0] = start
+      labels.push({ x: n(s.x + 1), y: n(base - s.h - size.labelGap / 3), text: s.name, from: null, left: true })
+      continue
+    }
     const level = taken.findIndex((from) => end < from)
-    if (level < 0 || end > size.width) continue
+    if (level < 0) continue
     for (let l = 0; l <= level; l++) taken[l] = s.x - 6
     labels.push({
       x: n(s.x - 1),

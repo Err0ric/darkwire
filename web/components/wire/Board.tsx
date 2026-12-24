@@ -286,7 +286,7 @@ function TraceLine({ items, now, local, checks }: { items: FeedItem[]; now: numb
         {trace.labels.map((l) => (
           <g key={`${l.text}-${l.x}`}>
             {l.from !== null && <path d={`M${l.x + 1} ${l.from}V${l.y + 4}`} className={css.tick} />}
-            <text x={l.x} y={l.y} className={css.name}>
+            <text x={l.x} y={l.y} textAnchor={l.left ? "end" : "start"} className={css.name}>
               {l.text}
             </text>
           </g>

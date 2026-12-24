@@ -35,6 +35,19 @@ for (const [width, height] of SIZES) {
         .map((e) => e.textContent),
     )
     expect(cut).toEqual([])
+    // The names over the trace stay clear of the line of text above it.
+    const over = await board(page).evaluate((el) => {
+      const line = document.createRange()
+      line.selectNodeContents(el.querySelector('[aria-label="Last 24 hours"] > p')!)
+      const text = line.getBoundingClientRect()
+      return [...el.querySelectorAll("svg[role=img] text")]
+        .filter((t) => {
+          const r = t.getBoundingClientRect()
+          return r.top + r.height * 0.2 < text.bottom - 2 && r.left < text.right && r.right > text.left
+        })
+        .map((t) => t.textContent)
+    })
+    expect(over).toEqual([])
   })
 }
 

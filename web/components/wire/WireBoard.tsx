@@ -422,7 +422,7 @@ export function WireBoard({ initial }: { initial: WireData }) {
             query={prefs.query()}
           />
         </div>
-        <div className="wire2:flex wire2:items-start wire2:gap-10 min-[1600px]:gap-(--col-gap)">
+        <div className="wire2:flex wire2:items-start wire2:gap-(--col-gap)">
           <div className="@container min-w-0 max-w-(--feed-max) flex-1">
             {slot &&
               counts &&
@@ -646,7 +646,7 @@ export function WireBoard({ initial }: { initial: WireData }) {
           <aside
             aria-label="Context"
             ref={rail}
-            className="mt-16 text-[13px] wire2:sticky wire2:mt-8 wire2:w-[300px] wire2:shrink-0 min-[1600px]:w-(--rail-w)"
+            className="mt-16 text-[13px] wire2:sticky wire2:mt-8 wire2:w-(--rail-w) wire2:shrink-0"
           >
             <div className="flex max-w-[640px] flex-col gap-10 wire2:max-w-none">
               <div id={SECTIONS.cves} className="scroll-mt-[calc(var(--bar-h)+24px)]">

@@ -98,6 +98,13 @@ test("the trace stays inside its box and marks only held rows red", () => {
   assert.equal(traceOf([], NOW, { ...TRACE.board, width: 1824 }).line, "M0 118L1728 118")
 })
 
+test("a red spike by the right edge is named on its left, and never over another red one", () => {
+  const size = { ...TRACE.board, width: 1824 }
+  const [near] = traceOf([row(0.2)], NOW, size).labels
+  assert.ok(near.left && near.x < size.width - size.end)
+  assert.equal(traceOf([row(0.2), row(1.5)], NOW, size).labels.filter((l) => l.left).length, 0)
+})
+
 test("KEV additions group by vendor, highest score first, and lose none", () => {
   const kev = (cve_id: string, vendor: string | null, cvss: number | null) => ({ cve_id, vendor, cvss }) as KevRow
   const groups = kevByVendor([kev("CVE-1", "Mitel", 7.8), kev("CVE-2", "ServiceNow", 10), kev("CVE-3", "Mitel", 9.9), kev("CVE-4", null, null)])

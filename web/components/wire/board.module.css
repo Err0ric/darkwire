@@ -60,7 +60,7 @@
   min-height: calc(9.9 * var(--b));
   max-height: calc(11.8 * var(--b));
   display: grid;
-  grid-template-columns: calc(5.2 * var(--b)) minmax(0, 1fr) calc(20.6 * var(--b)) calc(16 * var(--b));
+  grid-template-columns: calc(5.2 * var(--b)) minmax(0, 1fr) calc(21.4 * var(--b)) calc(15.2 * var(--b));
   align-items: center;
   border-top: 1px solid var(--rule);
   background: var(--bg);
@@ -79,7 +79,7 @@
 .meta span { margin-left: calc(1.8 * var(--b)); font-family: var(--font-geist-mono); font-size: 0.94em; }
 .due { white-space: nowrap; }
 .due b { display: block; font-size: calc(2.2 * var(--b)); line-height: calc(2.8 * var(--b)); font-weight: 500; }
-.lead .due b { font-size: calc(2.8 * var(--b)); line-height: calc(3.4 * var(--b)); }
+.lead .due b { font-size: calc(2.6 * var(--b)); line-height: calc(3.4 * var(--b)); }
 .due span { display: block; font-size: calc(1.6 * var(--b)); line-height: calc(2.2 * var(--b)); color: var(--muted); }
 .urgent b { color: var(--critical-text); }
 .score { text-align: right; }
@@ -91,7 +91,7 @@
 
 /* A new one: its row fills red from the left, holds, then settles into the list. */
 .hit > * { position: relative; }
-.hit::before { content: ""; position: absolute; inset: 0; background: var(--critical); transform-origin: left; opacity: 0; animation: sweep 9s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.hit::before { content: ""; position: absolute; inset: 0 calc(-1.2 * var(--b)); background: var(--critical); transform-origin: left; opacity: 0; animation: sweep 9s cubic-bezier(0.2, 0.7, 0.2, 1); }
 @keyframes sweep {
   0% { transform: scaleX(0); opacity: 1; }
   7% { transform: none; }
@@ -120,11 +120,12 @@
 .older p { color: var(--fg-2); }
 
 /* ---- the last 24 hours */
-.line { margin-top: calc(1.8 * var(--b)); }
+.line { margin-top: calc(1.4 * var(--b)); }
 .pulse { height: calc(2.8 * var(--b)); font-size: calc(2.2 * var(--b)); line-height: calc(2.8 * var(--b)); font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .pulse span { margin-left: calc(1 * var(--b)); font-weight: 400; color: var(--muted); }
 .pulse .alarm { color: var(--critical-text); }
-.trace { height: calc(15.6 * var(--b)); margin-top: calc(0.4 * var(--b)); font-size: var(--b); }
+/* The margin is the room a name on the third level takes above the drawing. */
+.trace { height: calc(15.6 * var(--b)); margin-top: calc(2.2 * var(--b)); font-size: var(--b); }
 .trace svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .base, .hot, .beat, .tick { fill: none; stroke-linejoin: round; }
 .base { stroke: var(--medium); stroke-width: 1.5; }
@@ -180,7 +181,7 @@
   .board h2 { font-size: 14px; line-height: 22px; }
   .held ol, .none { margin-top: 6px; }
   .none { font-size: 16px; }
-  .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; min-height: 0; max-height: none; padding: 10px 0; }
+  .row { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; min-height: 0; max-height: none; padding: 10px 0; }
   .board .icon { display: none; }
   .text { padding-right: 14px; }
   .title { -webkit-line-clamp: 4; font-size: 16px; line-height: 21px; }

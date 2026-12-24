@@ -132,7 +132,7 @@ export function TrendStrip({
   const top = Math.max(1, ...active.map((v) => v.items_7d))
   const peak = Math.max(1, ...week.map(([, , n]) => n))
   return (
-    <div className="grid gap-x-16 gap-y-8 pt-8 md:pt-10 min-[1200px]:grid-cols-[5fr_4fr]">
+    <div className="grid grid-cols-1 gap-x-16 gap-y-8 pt-8 md:pt-10 min-[1200px]:grid-cols-[5fr_4fr]">
       <section aria-labelledby="trending-title">
         <StripTitle id="trending-title" title="Trending this week">
           <Link href={`/vendors${query}`} className="max-md:tap text-[13px] text-muted outline-none hover:text-fg-2 focus-visible:text-fg-2">

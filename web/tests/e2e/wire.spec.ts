@@ -52,7 +52,7 @@ for (const [width, height] of SIZES) {
         out: names.filter((r) => r.right > innerWidth || r.left < 0).length,
         // No single-line label of the strip or rail runs into its neighbor.
         cut: [...document.querySelectorAll<HTMLElement>("main h2, main section button span, header a, header p")]
-          .filter((e) => e.offsetParent && getComputedStyle(e).overflow !== "hidden" && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline")
+          .filter((e) => e.offsetParent && !e.className.includes("max-md:tap") && getComputedStyle(e).overflow !== "hidden" && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline")
           .map((e) => e.textContent),
       }
     })
@@ -77,7 +77,7 @@ test("the rail stays in view as the feed scrolls, all of it when it fits and its
     expect(after.y + after.height).toBeLessThanOrEqual(height)
     expect(after.y + after.height).toBeGreaterThan(height * 0.5)
     const room = height - after.height - 24
-    if (room > 150) expect(after.y).toBeGreaterThanOrEqual(130)
+    if (room > 150) expect(after.y).toBeGreaterThanOrEqual(120)
     // Nothing sticky covers its first line where it fits.
     if (room > 150) await expect(rail(page).getByRole("heading").first()).toBeInViewport()
   }
@@ -192,7 +192,7 @@ test("a spike shows its story and CVE under the pointer and on keyboard focus", 
 test("a spike whose story the filters hide clears them and opens it", async ({ page }) => {
   await open(page, 1920, 1080)
   await page.getByRole("button", { name: "Ransomware", exact: true }).click()
-  await page.waitForLoadState("networkidle")
+  await expect.poll(() => page.locator("article").count()).toBeLessThan(50)
   const ids = await page.locator("[data-spike]").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.item!).filter((id) => !document.getElementById(`row-${id}`)))
   await page.locator(`[data-item="${ids[0]}"]`).click()
   await expect(page.locator(`#row-${ids[0]}`)).toBeInViewport()

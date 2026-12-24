@@ -99,6 +99,9 @@ export function Elsewhere({
   )
 }
 
+// Beside the taller 24-hour line: titles on one line at the top, bars level with its base.
+const STRIP_PART = "flex flex-col justify-between min-[1700px]:pb-[5px]"
+
 /** The strip above the feed: the week's most active vendors, its severities and (`children`) the last
  * 24 hours. Vendors and severities filter the feed below (the active one is underlined; again clears it). A bar under each is scaled to
  * the largest of its group. */
@@ -135,8 +138,8 @@ export function TrendStrip({
   const top = Math.max(1, ...active.map((v) => v.items_7d))
   const peak = Math.max(1, ...week.map(([, , n]) => n))
   return (
-    <div className="grid grid-cols-1 items-end gap-x-12 gap-y-5 pt-6 min-[1200px]:grid-cols-[5fr_4fr] min-[1700px]:grid-cols-[10fr_7fr_8fr] min-[1700px]:gap-x-16">
-      <section aria-labelledby="trending-title">
+    <div className="grid grid-cols-1 items-end gap-x-12 gap-y-5 pt-6 min-[1200px]:grid-cols-[5fr_4fr] min-[1700px]:grid-cols-[10fr_7fr_8fr] min-[1700px]:items-stretch min-[1700px]:gap-x-16">
+      <section aria-labelledby="trending-title" className={STRIP_PART}>
         <StripTitle id="trending-title" title="Trending this week">
           <Link href={`/vendors${query}`} className="max-md:tap text-[13px] text-muted outline-none hover:text-fg-2 focus-visible:text-fg-2">
             All vendors
@@ -164,7 +167,7 @@ export function TrendStrip({
         )}
       </section>
       {week.length > 0 && (
-        <section aria-labelledby="severity-title">
+        <section aria-labelledby="severity-title" className={STRIP_PART}>
           <StripTitle id="severity-title" title="By severity this week" />
           <ul className="mt-3 grid grid-cols-4 gap-3 md:gap-5">
             {week.map(([key, label, n, fill]) => (

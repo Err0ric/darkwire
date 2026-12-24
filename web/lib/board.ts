@@ -69,26 +69,36 @@ export const TRACE: Record<"wide" | "phone", Omit<TraceSize, "width">> = {
   phone: { height: 88, base: 82, end: 34, font: 11, half: 2.5, merge: 2, hit: 28 },
 }
 
-/** Spike heights, px. A red one grows from `low` to `high` with its vendor's stories this week. */
+/** Spike heights, px. A red one grows from `low` to `high` with its vendor's stories. */
 const SPIKE = { low: 16, high: 38, breach: 13, plain: 9, quiet: 6 } as const
 const NAME_ROWS = 3
 const NAME_GAP = 14
 
-/** Who a red spike is about, and how many stories that vendor has this week. */
+/** Who a red spike is about, and how many stories that vendor has: this week for one Darkwire tags,
+ * else among the newest rows. */
 export interface SpikeName {
   name: string
-  week: number
+  stories: number
 }
 
-/** The vendor's name: the story's own, else the one CISA gives for its CVE. With neither, the CVE
- * ID, else the outlet that ran it: a red spike is never blank. */
-export function spikeNamer(vendors: readonly { slug: string; items_7d: number }[], kev: readonly KevRow[]): (item: FeedItem) => SpikeName {
+/** The vendor's name: the story's own, else the one its CVE's record gives (`byCve`: CISA, NVD). With
+ * neither, the CVE ID, else the outlet that ran it: a red spike is never blank. */
+export function spikeNamer(
+  latest: readonly FeedItem[],
+  vendors: readonly { slug: string; items_7d: number }[],
+  byCve: ReadonlyMap<string, string>,
+): (item: FeedItem) => SpikeName {
   const weeks = new Map(vendors.map((v) => [v.slug, v.items_7d]))
-  const byCve = new Map(kev.map((k) => [k.cve_id, k.vendor]))
+  const known = (item: FeedItem) => item.vendor?.name ?? (item.cve_id ? byCve.get(item.cve_id) : undefined)
+  const counts = new Map<string, number>()
+  for (const item of latest) {
+    const name = known(item)
+    if (name) counts.set(name, (counts.get(name) ?? 0) + 1)
+  }
   return (item) => {
-    if (item.vendor) return { name: item.vendor.name, week: weeks.get(item.vendor.slug) ?? 0 }
-    const listed = item.cve_id ? byCve.get(item.cve_id) : null
-    return { name: listed ?? item.cve_id ?? item.sources[0]?.name ?? "NVD", week: 0 }
+    const name = known(item)
+    if (!name) return { name: item.cve_id ?? item.sources[0]?.name ?? "NVD", stories: 1 }
+    return { name, stories: Math.max(counts.get(name) ?? 1, item.vendor ? (weeks.get(item.vendor.slug) ?? 0) : 0) }
   }
 }
 
@@ -104,7 +114,7 @@ export interface Trace {
 }
 
 /** The last 24 hours as one line, a spike per story: red and named for what is critical, KEV or
- * exploited, taller the more stories its vendor has this week; gray and low for the rest. */
+ * exploited, taller the more stories its vendor has; gray and low for the rest. */
 export function traceOf(items: readonly FeedItem[], nowMs: number, size: TraceSize, nameOf: (item: FeedItem) => SpikeName): Trace {
   const { base, half } = size
   const now = size.width - size.end
@@ -114,11 +124,11 @@ export function traceOf(items: readonly FeedItem[], nowMs: number, size: TraceSi
     .map((item) => ({ item, t: Date.parse(item.last_event_at), who: isHeld(item) ? nameOf(item) : null }))
     .filter(({ t }) => t <= nowMs && nowMs - t < BOARD_DAY_MS)
     .sort((a, b) => a.t - b.t)
-  const busiest = Math.max(1, ...rows.map((r) => r.who?.week ?? 0))
+  const busiest = Math.max(1, ...rows.map((r) => r.who?.stories ?? 0))
   const spikes: { x: number; h: number; name: string | null; items: FeedItem[] }[] = []
   for (const { item, t, who } of rows) {
     const h = who
-      ? SPIKE.low + (SPIKE.high - SPIKE.low) * Math.sqrt(who.week / busiest)
+      ? SPIKE.low + (SPIKE.high - SPIKE.low) * Math.sqrt((who.stories - 1) / busiest)
       : item.category === "breach" || item.category === "ransomware"
         ? SPIKE.breach
         : item.category === "news" || item.category === "research"
@@ -173,7 +183,7 @@ export function traceOf(items: readonly FeedItem[], nowMs: number, size: TraceSi
   const rowY = (row: number) => base - SPIKE.high - 5 - row * NAME_GAP
   for (const s of [...spikes].reverse()) {
     if (!s.name) continue
-    const width = s.name.length * size.font * 0.6 + 8
+    const width = s.name.length * size.font * 0.58 + 8
     const hit = groups.findIndex((g) => g.includes(s))
     const label = (row: number, left: boolean) => {
       const y = rowY(row)

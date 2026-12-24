@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { cn } from "cn"
 
 import type { useBoard } from "@/components/wire/useBoard"
-import type { FeedItem, KevRow, Status, VendorOut } from "@/lib/api"
+import { getCves, type FeedItem, type KevRow, type Status, type VendorOut } from "@/lib/api"
 import { isHeld, span, spikeNamer, TRACE, traceOf } from "@/lib/board"
 import { useClock } from "@/lib/clock"
 import { lastSyncAt, syncState } from "@/lib/sync"
@@ -13,7 +13,7 @@ import { age } from "@/lib/time"
 import css from "./trace.module.css"
 
 /** The last 24 hours, one spike per story. Red: critical, KEV or exploited, named by vendor and
- * taller the more stories that vendor has this week. The pointer or keyboard focus shows a spike's
+ * taller the more stories that vendor has. The pointer or keyboard focus shows a spike's
  * story and CVE; a click opens it in the feed (`onOpen`). Two stories too close to click apart share
  * a target, which opens the taller one: in the feed they are neighbors anyway. */
 export function TraceLine({
@@ -40,7 +40,8 @@ export function TraceLine({
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
-  const nameOf = useMemo(() => spikeNamer(vendors, kev), [vendors, kev])
+  const byCve = useCveVendors(latest, kev)
+  const nameOf = useMemo(() => spikeNamer(latest, vendors, byCve), [latest, vendors, byCve])
   const trace = useMemo(() => traceOf(latest, now, size, nameOf), [latest, now, size, nameOf])
   const [over, setOver] = useState<number | null>(null)
   const hit = over === null ? undefined : trace.hits[over]
@@ -116,7 +117,7 @@ export function TraceLine({
               {[
                 story.cve_id,
                 story.cvss?.toFixed(1),
-                who?.week ? `${who.name}, ${who.week} ${who.week === 1 ? "story" : "stories"} this week` : null,
+                who && story.vendor ? `${who.name}, ${who.stories} ${who.stories === 1 ? "story" : "stories"} this week` : null,
                 `${age(story.last_event_at, now)} ago`,
                 hit.items.length > 1 ? `${hit.items.length - 1} more here` : null,
               ]
@@ -128,6 +129,27 @@ export function TraceLine({
       </div>
     </section>
   )
+}
+
+/** Vendor by CVE: CISA's for this week's KEV entries, and for a red story that has neither that nor a
+ * vendor of its own, the one on its CVE's record (NVD, the CNA), looked up once each. */
+function useCveVendors(latest: FeedItem[], kev: KevRow[]): ReadonlyMap<string, string> {
+  const [found, setFound] = useState<ReadonlyMap<string, string>>(new Map())
+  const asked = useRef(new Set<string>())
+  const listed = useMemo(() => new Map(kev.flatMap((k) => (k.vendor ? [[k.cve_id, k.vendor] as const] : []))), [kev])
+  useEffect(() => {
+    for (const { cve_id: id, vendor, ...item } of latest) {
+      if (!id || vendor || listed.has(id) || asked.current.has(id) || !isHeld(item)) continue
+      asked.current.add(id)
+      getCves({ q: id, limit: 5 })
+        .then((rows) => {
+          const name = rows.find((r) => r.id === id)?.vendor_name
+          if (name) setFound((prev) => new Map(prev).set(id, name))
+        })
+        .catch(() => asked.current.delete(id))
+    }
+  }, [latest, listed])
+  return useMemo(() => new Map([...found, ...listed]), [found, listed])
 }
 
 /** "checked 12 seconds ago": says the page is alive while nothing happens, and in red when the feed

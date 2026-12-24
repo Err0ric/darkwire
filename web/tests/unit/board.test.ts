@@ -21,7 +21,8 @@ function row(hoursAgo: number, over: Partial<FeedItem> = {}): FeedItem {
   }
 }
 const vendor = (name: string) => ({ slug: name.toLowerCase(), name }) as FeedItem["vendor"]
-const none = () => ({ name: "", week: 0 })
+const none = () => ({ name: "", stories: 1 })
+const noNames = new Map<string, string>()
 
 test("size says how serious a story is, and an old CVE is always plain", () => {
   const sizes = [
@@ -44,7 +45,7 @@ test("span", () => {
 test("the line stays inside its box and marks only critical, KEV or exploited stories red", () => {
   const items = [row(1), row(1.01), row(5, { severity: null, category: "news" }), row(23.9), row(30)]
   for (const size of [{ ...TRACE.wide, width: 632 }, { ...TRACE.phone, width: 358 }]) {
-    const t = traceOf(items, NOW, size, spikeNamer([], []))
+    const t = traceOf(items, NOW, size, spikeNamer([], [], noNames))
     const numbers = [...t.line.matchAll(/([\d.-]+) ([\d.-]+)/g)].map((m) => [Number(m[1]), Number(m[2])])
     assert.ok(numbers.every(([x, y]) => x >= -size.half && x <= size.width && y > 0 && y <= size.base), t.line)
     assert.equal(t.hot.split("M").length - 1, 2) // two merge into one spike, the 24h-old one is another
@@ -53,17 +54,17 @@ test("the line stays inside its box and marks only critical, KEV or exploited st
   assert.equal(traceOf([], NOW, { ...TRACE.wide, width: 632 }, none).line, "M0 84L594 84")
 })
 
-test("a red spike is named by vendor, else CISA's vendor, else its CVE, else its outlet", () => {
-  const nameOf = spikeNamer([{ slug: "microsoft", items_7d: 12 }], [{ cve_id: "CVE-1", vendor: "Mitel" } as KevRow])
-  assert.deepEqual(nameOf(row(1, { vendor: vendor("Microsoft") })), { name: "Microsoft", week: 12 })
-  assert.equal(nameOf(row(1, { cve_id: "CVE-1" })).name, "Mitel")
+test("a red spike is named by vendor, else its CVE record's vendor, else its CVE, else its outlet", () => {
+  const nameOf = spikeNamer([row(3, { cve_id: "CVE-1" }), row(9, { cve_id: "CVE-1" })], [{ slug: "microsoft", items_7d: 12 }], new Map([["CVE-1", "Mitel"]]))
+  assert.deepEqual(nameOf(row(1, { vendor: vendor("Microsoft") })), { name: "Microsoft", stories: 12 })
+  assert.deepEqual(nameOf(row(1, { cve_id: "CVE-1" })), { name: "Mitel", stories: 2 })
   assert.equal(nameOf(row(1, { cve_id: "CVE-2" })).name, "CVE-2")
   const bare = row(1, { cve_id: null, exploited: true })
   assert.equal(nameOf(bare).name, bare.sources[0].name)
 })
 
 test("a red spike is taller the more stories its vendor has, and always above the gray ones", () => {
-  const nameOf = spikeNamer([{ slug: "google", items_7d: 14 }, { slug: "cisco", items_7d: 2 }], [])
+  const nameOf = spikeNamer([], [{ slug: "google", items_7d: 14 }, { slug: "cisco", items_7d: 2 }], noNames)
   const top = (item: FeedItem) => {
     const others = [row(20, { vendor: vendor("Google") }), item]
     const ys = [...traceOf(others, NOW, { ...TRACE.wide, width: 632 }, nameOf).line.matchAll(/ ([\d.]+)/g)].map((m) => Number(m[1]))
@@ -83,7 +84,7 @@ test("names over the line never touch each other or another name's lead line", (
     const size = { ...TRACE.wide, width }
     for (let seed = 1; seed < 60; seed++) {
       const items = names.map((n, i) => row(((seed * (i + 3) * 37) % 2390) / 100, { vendor: vendor(n) }))
-      const { labels } = traceOf(items, NOW, size, spikeNamer([], []))
+      const { labels } = traceOf(items, NOW, size, spikeNamer([], [], noNames))
       const boxes = labels.map((l) => {
         const w = l.text.length * size.font * 0.56
         return { ...l, x1: l.left ? l.x - w : l.x, x2: l.left ? l.x : l.x + w }
@@ -103,7 +104,7 @@ test("names over the line never touch each other or another name's lead line", (
 test("every spike has a click target of its own that overlaps no other, and no story is lost", () => {
   const items = Array.from({ length: 40 }, (_, i) => row(((i * 97) % 235) / 10, i % 4 ? { severity: null, category: "news" } : {}))
   for (const size of [{ ...TRACE.wide, width: 632 }, { ...TRACE.phone, width: 358 }]) {
-    const { hits } = traceOf(items, NOW, size, spikeNamer([], []))
+    const { hits } = traceOf(items, NOW, size, spikeNamer([], [], noNames))
     assert.equal(hits.flatMap((h) => h.items).length, items.length)
     hits.forEach((h, i) => {
       assert.ok(h.width >= size.hit * 0.9, `${h.width}`)

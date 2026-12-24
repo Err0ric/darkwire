@@ -122,7 +122,7 @@ function ImpactedLine({ s, href, now }: { s: ServiceOut; href: string; now: numb
                 {now !== null && s.incident?.started_at ? age(s.incident.started_at, now) : ""}
               </span>
             </span>
-            {s.incident?.title && <span className="block truncate pl-3.5 text-muted">{s.incident.title}</span>}
+            {s.incident?.title && <span className="line-clamp-2 pl-3.5 leading-[18px] text-muted">{s.incident.title}</span>}
           </Link>
         )}
       </Tooltip>

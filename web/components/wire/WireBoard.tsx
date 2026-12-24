@@ -498,12 +498,14 @@ export function WireBoard({ initial }: { initial: WireData }) {
 
         {/* Tabs and filters share a line only when the window is wide enough for both; My stack adds a
             tab, so the split moves out. */}
-        <div ref={stuckMarker} id={STORIES} className="mt-5 min-[900px]:scroll-mt-[calc(var(--bar-h)-1px)]" />
+        <div ref={stuckMarker} id={STORIES} className="mt-3 min-[900px]:scroll-mt-[calc(var(--bar-h)-1px)]" />
         {/* From 900px the tabs row sticks under the condensed bar; phones keep the space. */}
         <div
           ref={tabsRow}
           className={cn(
-            "z-[6] flex flex-col-reverse border-b border-rule bg-bg min-[900px]:sticky min-[900px]:top-(--bar-h)",
+            "relative z-[6] flex flex-col-reverse border-b border-rule bg-bg pt-2 min-[900px]:sticky min-[900px]:top-(--bar-h)",
+            // Solid over the gutters too, where the rows' red edges scroll under it.
+            "md:before:absolute md:before:-inset-x-6 md:before:inset-y-0 md:before:-z-10 md:before:bg-bg",
             stack.length
               ? "min-[1340px]:flex-row min-[1340px]:items-end min-[1340px]:justify-between"
               : "min-[1200px]:flex-row min-[1200px]:items-end min-[1200px]:justify-between",

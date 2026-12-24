@@ -227,7 +227,7 @@ export function FeedRow({
           {/* Only the headline text is the link (inline), so the space beside it toggles the row. */}
           <p
             data-size={size ?? undefined}
-            className={cn("text-fg", look ? cn("line-clamp-3 md:line-clamp-2", look.head) : "line-clamp-2 max-w-[72ch] text-[15px] leading-[1.35] font-medium tracking-[-0.01em]")}
+            className={cn("text-fg", look ? cn("line-clamp-3", look.head) : "line-clamp-2 max-w-[72ch] text-[15px] leading-[1.35] font-medium tracking-[-0.01em]")}
           >
             <a
               href={item.primary_url}
@@ -249,9 +249,13 @@ export function FeedRow({
           />
           {hasData && (
             <div className="mt-2 flex items-center md:hidden">
-              <Score item={item} className="mr-3" />
-              <Bar item={item} />
-              <Badge item={item} className="ml-3" />
+              {item.cvss !== null && (
+                <>
+                  <Score item={item} className="mr-3" />
+                  <Bar item={item} className="mr-3" />
+                </>
+              )}
+              <Badge item={item} />
             </div>
           )}
         </div>
@@ -344,6 +348,8 @@ function MetaLine({
   end?: ReactNode
 }) {
   const parts: ReactNode[] = []
+  // On a phone the category gives way to a red marker, which the line would otherwise cut off.
+  let category = -1
   if (item.sources.length === 0) {
     parts.push("NVD", "CVE published", "no coverage yet")
   } else {
@@ -363,10 +369,12 @@ function MetaLine({
       )
     }
     parts.push(CATEGORY_LABEL[item.category])
+    category = parts.length - 1
   }
   if (item.kev) parts.push(<KevMark key="kev" item={item} />)
   else if (item.exploited) parts.push(<span key="exploited" className="text-critical-text">EXPLOITED</span>)
   else if (item.poc) parts.push(<span key="poc" className="text-critical-text">POC</span>)
+  const marked = item.kev || item.exploited || item.poc
   if (pinned) parts.push(<span key="pinned" className="text-dim-text">pinned</span>)
   if (inStack) parts.push(<span key="stack" className="text-dim-text">your stack</span>)
 
@@ -374,7 +382,7 @@ function MetaLine({
     <p className="mt-1 flex items-baseline font-mono text-xs leading-4 whitespace-nowrap text-muted">
       <span className="min-w-0 truncate">
         {parts.map((p, i) => (
-          <span key={i}>
+          <span key={i} className={i === category && marked ? "max-sm:hidden" : undefined}>
             {i > 0 && <Sep />}
             {p}
           </span>

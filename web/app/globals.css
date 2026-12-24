@@ -10,9 +10,9 @@
 @custom-variant wire-stuck (html[data-wire-stuck] &);
 /* The wire's feed keeps its rail beside it (1024px+) on landscape screens only: portrait walls and
    tablets stack. */
+@custom-variant wire2 (@media (min-width: 1024px) and (orientation: landscape));
 /* The wire with room in its tabs row for the filters to end where the feed does. */
 @custom-variant wide-wire (@media (min-width: 1440px) and (orientation: landscape));
-@custom-variant wire2 (@media (min-width: 1024px) and (orientation: landscape));
 
 /* Palette from CLAUDE.md. Components use these through the Tailwind tokens below
    (bg-bg, text-fg-2, border-hairline, ...). Never hardcode colors in components. */

@@ -5,7 +5,6 @@ import type { ReactNode } from "react"
 import { cn } from "cn"
 import { ChevronRight } from "lucide-react"
 
-import { UNDER } from "@/components/wire/TraceLine"
 import type { ElsewhereItem, KevRow, Severity, Status, VendorOut } from "@/lib/api"
 import { kevByVendor } from "@/lib/board"
 import { NewDot, type DotState } from "@/lib/dots"
@@ -132,14 +131,7 @@ export function TrendStrip({
       ]
     : []
   return (
-    <div
-      className={cn(
-        "grid grid-cols-1 gap-y-3 pt-5 md:pt-6 min-[1280px]:grid-cols-[minmax(0,auto)_minmax(360px,38%)] min-[1280px]:items-end min-[1280px]:justify-between min-[1280px]:gap-x-12",
-        UNDER
-          ? "min-[1700px]:grid-cols-[minmax(0,auto)_29%] min-[2200px]:grid-cols-[minmax(0,auto)_26%]"
-          : "wide-wire:grid-cols-[minmax(0,auto)_min(44%,690px)]",
-      )}
-    >
+    <div className="grid grid-cols-1 gap-y-3 pt-5 md:pt-6 min-[1280px]:grid-cols-[minmax(0,auto)_minmax(360px,38%)] min-[1280px]:items-end min-[1280px]:justify-between min-[1280px]:gap-x-12 wide-wire:grid-cols-[minmax(0,auto)_min(44%,690px)]">
       <div className="min-w-0 md:space-y-2">
         <CountLine id="trending-title" title="Trending">
           {active.map((v) => (
@@ -170,7 +162,7 @@ export function TrendStrip({
           </CountLine>
         )}
       </div>
-      <div className={cn("min-w-0", !UNDER && TRACE_BESIDE)}>{children}</div>
+      <div className={cn("min-w-0", TRACE_BESIDE)}>{children}</div>
     </div>
   )
 }

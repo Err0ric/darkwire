@@ -76,38 +76,35 @@ jobs:
           }
           for (const [w, h, s] of [[1920, 1080, 1], [1440, 900, 1], [390, 844, 2], [2560, 1440, 1], [3440, 1440, 1], [1080, 1920, 1], [1280, 720, 1], [820, 1180, 1]]) {
             const page = await open(w, h, "", s)
-            await page.screenshot({ path: `shots/${w}x${h}-1-board.png` })
+            await page.screenshot({ path: `shots/${w}x${h}-1-board.jpg`, quality: 82 })
             for (const [n, id] of [["2-below", "trending"], ["3-stories", "stories"]]) {
               await page.evaluate((i) => document.getElementById(i).scrollIntoView(), id)
               await page.waitForTimeout(600)
-              await page.screenshot({ path: `shots/${w}x${h}-${n}.png` })
+              await page.screenshot({ path: `shots/${w}x${h}-${n}.jpg`, quality: 82 })
             }
-            if (w === 390) await page.screenshot({ path: `shots/${w}x${h}-4-full.png`, fullPage: true })
+            if (w === 390) await page.screenshot({ path: `shots/${w}x${h}-4-full.jpg`, quality: 82, fullPage: true })
             console.log(w, h, "sideways:", await page.evaluate(() => document.documentElement.scrollWidth - innerWidth))
             await page.close()
           }
           const kiosk = await open(1920, 1080, "?kiosk=1")
-          await kiosk.screenshot({ path: "shots/1920x1080-5-kiosk.png" })
+          await kiosk.screenshot({ path: "shots/1920x1080-5-kiosk.jpg", quality: 82 })
           console.log("kiosk scroll height", await kiosk.evaluate(() => [document.documentElement.scrollHeight, innerHeight]))
           const fresh = await open(1920, 1080, "?preview=unseen")
           await fresh.waitForTimeout(6500)
-          await fresh.screenshot({ path: "shots/1920x1080-6-new-critical.png" })
+          await fresh.screenshot({ path: "shots/1920x1080-6-new-critical.jpg", quality: 82 })
           await fresh.waitForTimeout(12000)
-          await fresh.screenshot({ path: "shots/1920x1080-7-settled.png" })
+          await fresh.screenshot({ path: "shots/1920x1080-7-settled.jpg", quality: 82 })
           const strip = await open(1440, 900, "?preview=unseen")
           await strip.evaluate(() => document.getElementById("stories").scrollIntoView())
           await strip.waitForTimeout(8000)
-          await strip.screenshot({ path: "shots/1440x900-6-strip.png" })
+          await strip.screenshot({ path: "shots/1440x900-6-strip.jpg", quality: 82 })
           console.log("problems:", JSON.stringify(problems, null, 1))
           await browser.close()
           JS
           node shots.mjs
-      - uses: actions/upload-artifact@v4
+      - name: Pictures as text (shots)
         if: always()
-        with:
-          name: shots
-          path: web/shots
-          retention-days: 7
+        run: for f in shots/*.jpg; do echo "FILE $f"; base64 -w 4000 "$f"; echo ENDFILE; rm "$f"; done
       - run: npx playwright test --workers=1
         if: ${{ !cancelled() }}
       - name: Seven minutes left alone
@@ -137,7 +134,7 @@ jobs:
           for (let i = 0; i <= 14; i++) {
             const s = await wall.evaluate(() => ({ y: Math.round(scrollY), open: document.querySelectorAll('article [aria-expanded="true"]').length, url: location.search, idle: document.documentElement.hasAttribute("data-idle") }))
             console.log(Math.round((Date.now() - start) / 1000) + "s", JSON.stringify(s))
-            if (i === 13) await wall.screenshot({ path: "shots/1920x1080-8-after-idle.png" })
+            if (i === 13) await wall.screenshot({ path: "shots/1920x1080-8-after-idle.jpg", quality: 82 })
             await wall.waitForTimeout(30_000)
           }
           console.log("board polls:", polls.length, "gaps", polls.slice(1).map((t, i) => Math.round((t - polls[i]) / 1000)).join())
@@ -147,9 +144,6 @@ jobs:
           node watch.mjs
       - run: cat /tmp/cache.log; tail -20 /tmp/site.log
         if: always()
-      - uses: actions/upload-artifact@v4
+      - name: Pictures as text (watch)
         if: always()
-        with:
-          name: watch
-          path: web/shots
-          retention-days: 7
+        run: for f in shots/*.jpg; do echo "FILE $f"; base64 -w 4000 "$f"; echo ENDFILE; rm "$f"; done

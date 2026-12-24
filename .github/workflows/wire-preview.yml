@@ -1,0 +1,72 @@
+name: wire-preview
+on:
+  push:
+    branches: [feat/wire-labels]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  page:
+    name: page (wrap)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          mkdir -p /tmp/p shots && cat > /tmp/unpack.py <<'PY'
+          import sys,re,base64,os
+          for f in sys.argv[2:]:
+              name=None;buf=[]
+              for l in open(f,errors='replace'):
+                  l=re.sub(r'^\S+Z ','',l.rstrip('\n'))
+                  if l.startswith('FILE '): name=os.path.basename(l[5:]);buf=[]
+                  elif l=='ENDFILE' and name: open(os.path.join(sys.argv[1],name),'wb').write(base64.b64decode(''.join(buf)));name=None
+                  elif name: buf.append(l)
+          PY
+          for l in live beside under; do
+            j=$(gh api repos/$GITHUB_REPOSITORY/actions/runs/51644481036/jobs --jq ".jobs[]|select(.name==\"web ($l)\")|.id")
+            gh api repos/$GITHUB_REPOSITORY/actions/jobs/$j/logs > /tmp/$l.log
+            python3 -I /tmp/unpack.py /tmp/p /tmp/$l.log && gunzip -c /tmp/p/preview.html.gz > /tmp/p/$l.html
+          done
+          cp preview/index.html /tmp/p/ && ls -la /tmp/p/*.html
+      - run: npm ci && npx playwright install --with-deps chromium
+      - run: |
+          (cd /tmp/p && python3 -m http.server 8080 >/dev/null 2>&1 &) ; sleep 1
+          cat > wrap.mjs <<'JS'
+          import { chromium } from "@playwright/test"
+          const browser = await chromium.launch()
+          for (const [w, h] of [[2525, 1297], [1440, 900], [390, 844]]) {
+            const page = await browser.newPage({ viewport: { width: w, height: h } })
+            const bad = []
+            page.on("console", (m) => m.type() === "error" && bad.push(m.text()))
+            page.on("pageerror", (e) => bad.push(e.message))
+            await page.goto("http://localhost:8080/index.html", { waitUntil: "load" })
+            await page.waitForTimeout(2500)
+            const log = []
+            for (const [i, name] of ["Live now", "New: beside", "New: under"].entries()) {
+              await page.getByRole("button", { name, exact: true }).click()
+              const f = page.frames()[i + 1]
+              const see = () => f.evaluate(() => [document.querySelectorAll("article").length, document.querySelectorAll('article [aria-expanded="true"]').length, Math.round(document.querySelector("[data-trace]").getBoundingClientRect().width)].join("/"))
+              log.push(f.url().split("/").pop() + " " + (await see()))
+              await page.screenshot({ path: `shots/wrap-${i}-${w}.jpg`, quality: 88 })
+              await f.locator("[data-trace] button").last().click(); log.push("spike " + (await see()))
+              await f.locator('input[type="search"]').fill("microsoft"); log.push("search " + (await see()))
+              await f.locator('input[type="search"]').fill(""); log.push("clear " + (await see()))
+              await f.getByRole("combobox").click(); await page.waitForTimeout(200); log.push("vendor: " + (await page.locator("#say").innerText()))
+            }
+            await page.frames()[3].locator("body").press("h"); log.push("bar hidden " + (await page.locator("#bar").isHidden()))
+            console.log("WRAP", w, log.join(", "), "errors", JSON.stringify(bad))
+            await page.close()
+          }
+          await browser.close()
+          JS
+          node wrap.mjs
+      - name: Pictures as text
+        if: always()
+        run: for f in shots/*.jpg; do echo "FILE $f"; base64 -w 4000 "$f"; echo ENDFILE; rm "$f"; done

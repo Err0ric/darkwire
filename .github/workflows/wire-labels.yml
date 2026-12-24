@@ -2,8 +2,7 @@
 # strip over the wire's feed, with pictures. Reads the public API through a small cache.
 name: wire-labels
 on:
-  push:
-    branches: [feat/wire-labels]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:

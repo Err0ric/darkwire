@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Darkwire feed preview</title>
+<meta name="claude:search" content="A saved copy of the Darkwire live feed for comparing three layouts of the strip above the stories: the one that is live now, one with the 24-hour pulse's labels to its right, and one with them under it. A bar at the bottom switches between them. Stories, spikes, filters and search work on the saved stories. Dark page with red accents.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root { color-scheme: dark }
+* { box-sizing: border-box }
+html, body { margin: 0; height: 100%; background: #0a0a0a; overflow: hidden }
+iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; visibility: hidden }
+iframe.on { visibility: visible }
+#bar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 5px; border-radius: 999px; background: #f4f4f4; color: #111; font: 500 14px/1 system-ui, sans-serif; box-shadow: 0 6px 30px #000a; white-space: nowrap }
+#bar[hidden] { display: none }
+#bar button { border: 0; border-radius: 999px; background: none; color: #444; font: inherit; min-height: 38px; padding: 0 14px; cursor: pointer }
+#bar button:hover { background: #e2e2e2 }
+#bar button[aria-pressed=true] { background: #111; color: #fff }
+#bar button:focus-visible { outline: 2px solid #dc2626; outline-offset: 1px }
+#bar span { padding: 0 12px 0 8px; color: #666; font-weight: 400; font-size: 13px }
+#say { position: fixed; left: 50%; bottom: 76px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); padding: 9px 14px; border-radius: 8px; background: #f4f4f4; color: #111; font: 14px/1.4 system-ui, sans-serif; opacity: 0; transition: opacity .15s; pointer-events: none }
+#say.on { opacity: 1 }
+@media (max-width: 900px) { #bar span { display: none } }
+</style>
+</head>
+<body>
+<iframe src="live.html" title="Live now"></iframe>
+<iframe src="beside.html" title="New, labels beside the pulse" class="on"></iframe>
+<iframe src="under.html" title="New, labels under the pulse"></iframe>
+<div id="bar" role="group" aria-label="Which layout to show">
+  <button type="button" aria-pressed="false">Live now</button>
+  <button type="button" aria-pressed="true">New: beside</button>
+  <button type="button" aria-pressed="false">New: under</button>
+  <span>Saved copy from Dec 24. H hides this bar.</span>
+</div>
+<div id="say" role="status"></div>
+<script>
+{
+  const frames = [...document.querySelectorAll("iframe")]
+  const bar = document.getElementById("bar"), buttons = [...bar.querySelectorAll("button")], note = document.getElementById("say")
+  let timer
+  const hide = () => { bar.hidden = !bar.hidden }
+  buttons.forEach((b, i) => b.addEventListener("click", () => {
+    buttons.forEach((o, j) => o.setAttribute("aria-pressed", String(i === j)))
+    frames.forEach((f, j) => f.classList.toggle("on", i === j))
+  }))
+  addEventListener("message", (e) => {
+    if (!frames.some((f) => f.contentWindow === e.source)) return
+    if (e.data?.hide) hide()
+    if (typeof e.data?.say !== "string") return
+    note.textContent = e.data.say
+    note.classList.add("on")
+    clearTimeout(timer)
+    timer = setTimeout(() => note.classList.remove("on"), 2500)
+  })
+  addEventListener("keydown", (e) => { if (e.key.toLowerCase() === "h" && !e.metaKey && !e.ctrlKey) hide() })
+}
+</script>
+</body>
+</html>

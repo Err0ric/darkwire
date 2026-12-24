@@ -99,22 +99,14 @@ export function Elsewhere({
   )
 }
 
-// Beside the taller 24-hour line: titles on one line at the top, bars level with its base.
-const STRIP_PART = "flex flex-col justify-between min-[1700px]:pb-[5px]"
+// TEMPORARY, while Eric picks: which strip this build draws. The other goes before a merge.
+const SLIM = process.env.NEXT_PUBLIC_STRIP !== "tight"
+
+type WeekRow = [key: Severity, label: string, n: number, fill: string]
 
 /** The strip above the feed: the week's most active vendors, its severities and (`children`) the last
- * 24 hours. Vendors and severities filter the feed below (the active one is underlined; again clears it). A bar under each is scaled to
- * the largest of its group. */
-export function TrendStrip({
-  active,
-  vendor,
-  onVendor,
-  status,
-  severity,
-  onSeverity,
-  query = "",
-  children,
-}: {
+ * 24 hours. Vendors and severities filter the feed below (the active one is underlined; again clears it). */
+export function TrendStrip(props: {
   active: VendorOut[]
   vendor: string
   onVendor: (slug: string) => void
@@ -123,11 +115,11 @@ export function TrendStrip({
   severity: Severity | ""
   onSeverity: (s: Severity) => void
   query?: string
-  /** The 24-hour line: beside the two on a wide window, else a row of its own under them. */
+  /** The 24-hour line. */
   children?: ReactNode
 }) {
-  const counts = status?.counts
-  const week: [Severity, string, number, string][] = counts
+  const counts = props.status?.counts
+  const week: WeekRow[] = counts
     ? [
         ["critical", "Critical", counts.critical_7d, "bg-critical"],
         ["high", "High", counts.high_7d, "bg-accent"],
@@ -135,28 +127,134 @@ export function TrendStrip({
         ["low", "Low", counts.low_7d, "bg-dim"],
       ]
     : []
+  const Strip = SLIM ? SlimStrip : TightStrip
+  return <Strip {...props} week={week} />
+}
+
+type StripProps = Parameters<typeof TrendStrip>[0] & { week: WeekRow[] }
+
+const vendorTitle = (v: VendorOut, on: boolean) => (on ? "Clear the vendor filter" : `Show only ${v.name}`)
+const severityTitle = (label: string, on: boolean) =>
+  on ? "Clear the severity filter" : `Show ${label.toLowerCase()} rows from the last 7 days`
+
+/** Two lines of counts, no bars, with the 24-hour line beside them from 1400px. On a phone each line
+ * scrolls sideways. */
+function SlimStrip({ active, vendor, onVendor, severity, onSeverity, week, children }: StripProps) {
+  return (
+    <div className="grid grid-cols-1 gap-y-3 pt-5 md:pt-6 min-[1400px]:grid-cols-[minmax(0,auto)_minmax(400px,1fr)] min-[1400px]:items-end min-[1400px]:gap-x-16">
+      <div className="min-w-0 md:space-y-2">
+        <SlimLine id="trending-title" title="Trending">
+          {active.map((v) => (
+            <SlimCount
+              key={v.slug}
+              label={v.name}
+              n={v.items_7d}
+              on={vendor === v.slug}
+              title={vendorTitle(v, vendor === v.slug)}
+              onClick={() => onVendor(v.slug)}
+            />
+          ))}
+          {active.length === 0 && <li className="text-dim-text">No tagged rows this week.</li>}
+        </SlimLine>
+        {week.length > 0 && (
+          <SlimLine id="severity-title" title="Severity">
+            {week.map(([key, label, n]) => (
+              <SlimCount
+                key={key}
+                label={label}
+                n={n}
+                red={key === "critical" && n > 0}
+                on={severity === key}
+                title={severityTitle(label, severity === key)}
+                onClick={n > 0 ? () => onSeverity(key) : undefined}
+              />
+            ))}
+          </SlimLine>
+        )}
+      </div>
+      <div className={cn("min-w-0", TRACE_BESIDE)}>{children}</div>
+    </div>
+  )
+}
+
+// From 1700px the 24-hour line's words stand left of it, on the same two lines as the counts.
+const TRACE_BESIDE =
+  "min-[1700px]:[&>section]:grid min-[1700px]:[&>section]:grid-cols-[10rem_minmax(0,1fr)] min-[1700px]:[&>section]:items-end min-[1700px]:[&_[data-trace-head]]:flex-col min-[1700px]:[&_[data-trace-head]]:items-start min-[1700px]:[&_[data-trace-head]]:gap-2 min-[1700px]:[&_[data-trace-head]]:leading-6"
+
+function SlimLine({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return (
+    <section
+      aria-labelledby={id}
+      className="flex items-baseline text-[15px] leading-6 max-md:-mr-4 max-md:overflow-x-auto max-md:pr-4 max-md:text-[13px] max-md:leading-11 max-md:[scrollbar-width:none]"
+    >
+      <h2 id={id} className="shrink-0 font-medium whitespace-nowrap text-fg max-md:pr-4 md:w-44">
+        {title}
+        <span className="max-md:sr-only"> this week</span>
+      </h2>
+      <ul className="flex gap-x-4 md:flex-wrap md:gap-x-7">{children}</ul>
+    </section>
+  )
+}
+
+function SlimCount({
+  label,
+  n,
+  red = false,
+  on,
+  title,
+  onClick,
+}: {
+  label: string
+  n: number
+  red?: boolean
+  on: boolean
+  title: string
+  /** None: nothing to show for it, so it is not a button. */
+  onClick?: () => void
+}) {
+  const body = (
+    <>
+      <span className={cn(on ? "text-fg underline underline-offset-4" : onClick ? "text-muted group-hover:text-fg group-focus-visible:text-fg" : "text-dim-text")}>{label}</span>{" "}
+      <span className={cn("ml-0.5 font-mono", red ? "text-critical-text" : onClick ? "text-fg" : "text-dim-text")}>{n}</span>
+    </>
+  )
+  return (
+    <li className="shrink-0 whitespace-nowrap">
+      {onClick ? (
+        <button type="button" onClick={onClick} aria-pressed={on} title={title} className="group cursor-pointer">
+          {body}
+        </button>
+      ) : (
+        <span>{body}</span>
+      )}
+    </li>
+  )
+}
+
+/** Counts over bars of one width, each scaled to the largest of its group, under their titles. */
+function TightStrip({ active, vendor, onVendor, severity, onSeverity, query = "", week, children }: StripProps) {
   const top = Math.max(1, ...active.map((v) => v.items_7d))
   const peak = Math.max(1, ...week.map(([, , n]) => n))
   return (
-    <div className="grid grid-cols-1 items-end gap-x-12 gap-y-5 pt-6 min-[1200px]:grid-cols-[5fr_4fr] min-[1700px]:grid-cols-[10fr_7fr_8fr] min-[1700px]:items-stretch min-[1700px]:gap-x-16">
-      <section aria-labelledby="trending-title" className={STRIP_PART}>
+    <div className="grid grid-cols-1 gap-x-12 gap-y-5 pt-6 min-[1200px]:grid-cols-[8fr_5fr] min-[1700px]:grid-cols-[8fr_4fr_6fr] min-[2200px]:grid-cols-[7fr_4fr_7fr] min-[1700px]:items-stretch min-[1700px]:gap-x-14">
+      <section aria-labelledby="trending-title" className={TIGHT_PART}>
         <StripTitle id="trending-title" title="Trending this week">
           <Link href={`/vendors${query}`} className="max-md:tap text-[13px] text-muted outline-none hover:text-fg-2 focus-visible:text-fg-2">
             All vendors
           </Link>
         </StripTitle>
         {active.length > 0 ? (
-          // Phones: one line that scrolls sideways, each name at its full width.
-          <ul className="mt-3 flex gap-5 max-md:-mr-4 max-md:overflow-x-auto max-md:pr-4 max-md:[scrollbar-width:none]">
+          // Phones: one line that scrolls sideways, every bar still one width.
+          <ul className="mt-1 grid auto-cols-[minmax(0,1fr)] grid-flow-col gap-5 max-md:-mr-4 max-md:auto-cols-[8.5rem] max-md:overflow-x-auto max-md:pr-4 max-md:[scrollbar-width:none]">
             {active.map((v) => (
-              <li key={v.slug} className="shrink-0 grow basis-auto max-md:min-w-24">
+              <li key={v.slug} className="min-w-0">
                 <StripButton
                   label={v.name}
                   n={v.items_7d}
                   share={v.items_7d / top}
                   fill="bg-medium"
                   on={vendor === v.slug}
-                  title={vendor === v.slug ? "Clear the vendor filter" : `Show only ${v.name}`}
+                  title={vendorTitle(v, vendor === v.slug)}
                   onClick={() => onVendor(v.slug)}
                 />
               </li>
@@ -167,9 +265,9 @@ export function TrendStrip({
         )}
       </section>
       {week.length > 0 && (
-        <section aria-labelledby="severity-title" className={STRIP_PART}>
+        <section aria-labelledby="severity-title" className={TIGHT_PART}>
           <StripTitle id="severity-title" title="By severity this week" />
-          <ul className="mt-3 grid grid-cols-4 gap-3 md:gap-5">
+          <ul className="mt-1 grid grid-cols-4 gap-3 md:gap-5">
             {week.map(([key, label, n, fill]) => (
               <li key={key} className="min-w-0">
                 <StripButton
@@ -178,7 +276,7 @@ export function TrendStrip({
                   share={n / peak}
                   fill={fill}
                   on={severity === key}
-                  title={severity === key ? "Clear the severity filter" : `Show ${label.toLowerCase()} rows from the last 7 days`}
+                  title={severityTitle(label, severity === key)}
                   onClick={n > 0 ? () => onSeverity(key) : undefined}
                 />
               </li>
@@ -190,6 +288,9 @@ export function TrendStrip({
     </div>
   )
 }
+
+// Beside the 24-hour line: titles on one line at the top, bars level with its base.
+const TIGHT_PART = "flex min-w-0 flex-col justify-between min-[1700px]:pb-[5px]"
 
 function StripTitle({ id, title, children }: { id: string; title: string; children?: ReactNode }) {
   return (
@@ -222,13 +323,9 @@ function StripButton({
 }) {
   const body = (
     <>
-      <span className="flex items-baseline justify-between gap-3">
-        <span className={cn("whitespace-nowrap", on ? "text-fg underline underline-offset-4" : "text-muted", onClick && !on && "group-hover:text-fg-2")}>
-          {label}
-        </span>
-        <span className="font-mono text-[15px] text-fg">{n}</span>
-      </span>
-      <span aria-hidden className="mt-2 block h-[3px] bg-rule">
+      <span className="block font-mono text-[20px] leading-6 text-fg max-md:text-[17px]">{n}</span>
+      <span className={cn("block truncate", on ? "text-fg underline underline-offset-4" : "text-muted", onClick && !on && "group-hover:text-fg-2")}>{label}</span>
+      <span aria-hidden className="mt-1.5 block h-[3px] bg-rule">
         <span className={cn("block h-full", fill)} style={{ width: `${share * 100}%` }} />
       </span>
     </>

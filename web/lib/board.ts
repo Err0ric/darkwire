@@ -62,16 +62,25 @@ export interface TraceSize {
   merge: number
   /** The narrowest click target: spikes closer than this share one. */
   hit: number
+  /** The tallest spike. */
+  high: number
+  /** Rows of names over the tallest spike. */
+  rows: number
 }
 
-export const TRACE: Record<"wide" | "phone", Omit<TraceSize, "width">> = {
-  wide: { height: 90, base: 84, end: 38, font: 12, half: 3.5, merge: 3, hit: 14 },
-  phone: { height: 88, base: 82, end: 34, font: 11, half: 2.5, merge: 2, hit: 28 },
+export const TRACE: Record<"wide" | "narrow" | "phone", Omit<TraceSize, "width">> = {
+  wide: { height: 68, base: 62, end: 38, font: 12, half: 3.5, merge: 3, hit: 14, high: 30, rows: 2 },
+  // Under 560px the names need a third row.
+  narrow: { height: 82, base: 76, end: 38, font: 12, half: 3.5, merge: 3, hit: 14, high: 30, rows: 3 },
+  phone: { height: 88, base: 82, end: 34, font: 11, half: 2.5, merge: 2, hit: 28, high: 38, rows: 3 },
+}
+/** The drawing for the width there is. */
+export function traceSize(width: number, phone: boolean): TraceSize {
+  return { ...(phone ? TRACE.phone : width < 560 ? TRACE.narrow : TRACE.wide), width }
 }
 
-/** Spike heights, px. A red one grows from `low` to `high` with its vendor's stories. */
-const SPIKE = { low: 16, high: 38, breach: 13, plain: 9, quiet: 6 } as const
-const NAME_ROWS = 3
+/** Spike heights, px. A red one grows from `low` to its drawing's `high` with its vendor's stories. */
+const SPIKE = { low: 16, breach: 13, plain: 9, quiet: 6 } as const
 const NAME_GAP = 14
 
 /** Who a red spike is about, and how many stories that vendor has: this week for one Darkwire tags,
@@ -116,7 +125,7 @@ export interface Trace {
 /** The last 24 hours as one line, a spike per story: red and named for what is critical, KEV or
  * exploited, taller the more stories its vendor has; gray and low for the rest. */
 export function traceOf(items: readonly FeedItem[], nowMs: number, size: TraceSize, nameOf: (item: FeedItem) => SpikeName): Trace {
-  const { base, half } = size
+  const { base, half, high } = size
   const now = size.width - size.end
   const n = (v: number) => Number(v.toFixed(1))
 
@@ -128,7 +137,7 @@ export function traceOf(items: readonly FeedItem[], nowMs: number, size: TraceSi
   const spikes: { x: number; h: number; name: string | null; items: FeedItem[] }[] = []
   for (const { item, t, who } of rows) {
     const h = who
-      ? SPIKE.low + (SPIKE.high - SPIKE.low) * Math.sqrt((who.stories - 1) / busiest)
+      ? SPIKE.low + (high - SPIKE.low) * Math.sqrt((who.stories - 1) / busiest)
       : item.category === "breach" || item.category === "ransomware"
         ? SPIKE.breach
         : item.category === "news" || item.category === "research"
@@ -175,12 +184,12 @@ export function traceOf(items: readonly FeedItem[], nowMs: number, size: TraceSi
     return { x: n(tallest[0].x), from: n(from), width: n(Math.min(at + size.hit, right) - from), items: tallest.flatMap((s) => s.items) }
   })
 
-  // Names in three rows above the tallest spike, set right to left, so a name never sits on its
+  // Names in rows above the tallest spike, set right to left, so a name never sits on its
   // neighbor or its neighbor's lead line. One with no room is left out (the pointer still names it),
   // and one too close to the right edge goes on the left of its spike.
   const labels: Trace["labels"] = []
-  const taken = Array<number>(NAME_ROWS).fill(Infinity)
-  const rowY = (row: number) => base - SPIKE.high - 5 - row * NAME_GAP
+  const taken = Array<number>(size.rows).fill(Infinity)
+  const rowY = (row: number) => base - high - 5 - row * NAME_GAP
   for (const s of [...spikes].reverse()) {
     if (!s.name) continue
     const width = s.name.length * size.font * 0.58 + 8

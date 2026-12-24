@@ -5,7 +5,7 @@ import { cn } from "cn"
 
 import type { useBoard } from "@/components/wire/useBoard"
 import { getCves, type FeedItem, type KevRow, type Status, type VendorOut } from "@/lib/api"
-import { isHeld, span, spikeNamer, TRACE, traceOf } from "@/lib/board"
+import { isHeld, span, spikeNamer, traceOf, traceSize } from "@/lib/board"
 import { useClock } from "@/lib/clock"
 import { lastSyncAt, syncState } from "@/lib/sync"
 import { age } from "@/lib/time"
@@ -31,11 +31,11 @@ export function TraceLine({
 }) {
   const { latest, now, checkedAt, checks, failed } = board
   const box = useRef<HTMLDivElement>(null)
-  const [size, setSize] = useState({ ...TRACE.wide, width: 632 })
+  const [size, setSize] = useState(() => traceSize(760, false))
   useEffect(() => {
     const el = box.current
     if (!el) return
-    const measure = () => setSize({ ...(window.innerWidth < 768 ? TRACE.phone : TRACE.wide), width: Math.max(200, el.clientWidth) })
+    const measure = () => setSize(traceSize(Math.max(200, el.clientWidth), window.innerWidth < 768))
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     return () => ro.disconnect()
@@ -53,7 +53,7 @@ export function TraceLine({
 
   return (
     <section aria-labelledby="trace-title">
-      <div className="flex items-baseline justify-between gap-4 text-[13px] leading-5">
+      <div data-trace-head className="flex items-baseline justify-between gap-4 text-[13px] leading-5">
         <h2 id="trace-title" className="text-[15px] font-medium whitespace-nowrap text-fg">
           Last 24 hours
         </h2>
@@ -69,8 +69,8 @@ export function TraceLine({
             aria-label={`${isHeld(h.items[0]) ? `${nameOf(h.items[0]).name}: ` : ""}${h.items[0].headline}`}
             // The red ones are in the tab order; every other story is a row of the feed.
             tabIndex={isHeld(h.items[0]) ? 0 : -1}
-            style={{ left: h.from, width: h.width }}
-            className={cn("absolute top-[41px] -bottom-2 cursor-pointer outline-offset-[-1px]", i === over && "bg-surface")}
+            style={{ left: h.from, width: h.width, top: size.height - 40 }}
+            className={cn("absolute -bottom-2 cursor-pointer outline-offset-[-1px]", i === over && "bg-surface")}
             onClick={() => onOpen(h.items[0])}
             onPointerEnter={() => setOver(i)}
             onPointerLeave={() => setOver(null)}

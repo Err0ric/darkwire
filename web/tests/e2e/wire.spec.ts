@@ -6,7 +6,7 @@ import { expect, test, type Page } from "@playwright/test"
 
 const SIZES = [
   [2536, 1277],
-  [2500, 1250],
+  [1800, 1010],
   [1920, 1080],
   [2560, 1440],
   [3440, 1440],
@@ -48,7 +48,7 @@ for (const [width, height] of SIZES) {
         biggest: Math.max(...rows.map((r) => parseFloat(getComputedStyle(r.querySelector("p")!).fontSize))),
         rail: rect(document.querySelector("aside")!).top,
         // Names over the line stay clear of the words above it and of the drawing's sides.
-        high: names.filter((r) => r.top + 2 < title.getBoundingClientRect().bottom - 2).length,
+        high: names.filter((r) => { const t = title.getBoundingClientRect(); return r.top + 2 < t.bottom - 2 && r.left < t.right && r.right > t.left }).length,
         out: names.filter((r) => r.right > innerWidth || r.left < 0).length,
         // No single-line label of the strip or rail runs into its neighbor.
         cut: [...document.querySelectorAll<HTMLElement>("main h2, main section button span, header a, header p")]
@@ -199,6 +199,37 @@ test("a spike whose story the filters hide clears them and opens it", async ({ p
   await expect(page.getByRole("button", { name: "All", exact: true })).toHaveAttribute("aria-pressed", "true")
   expect(new URL(page.url()).search).toBe("")
 })
+
+for (const [width, height] of CLICKED) {
+  test(`every vendor and severity of the strip filters the feed, and again clears it, at ${width}x${height}`, async ({ page }) => {
+    test.setTimeout(120_000)
+    await open(page, width, height)
+    const seen: string[] = []
+    for (const [title, param] of [["Trending this week", "vendor"], ["severity", "severity"]] as const) {
+      const buttons = page.getByRole("region", { name: new RegExp(title, "i") }).getByRole("button")
+      expect(await buttons.count()).toBeGreaterThanOrEqual(2)
+      for (let i = 0; i < (await buttons.count()); i++) {
+        const one = buttons.nth(i)
+        const box = (await one.boundingBox())!
+        expect(box.height).toBeGreaterThanOrEqual(width < 768 ? 44 : 24)
+        const words = (await one.innerText()).replace(/\s+/g, " ").trim()
+        const count = Number(/\d+/.exec(words)![0])
+        await one.click()
+        await expect(one).toHaveAttribute("aria-pressed", "true")
+        expect(new URL(page.url()).searchParams.get(param)).toBeTruthy()
+        // The feed holds as many as the strip says, or a full page of them.
+        await expect.poll(() => page.locator("article").count()).toBeGreaterThanOrEqual(Math.min(count, 50))
+        const shown = await page.locator("article").count()
+        await one.click()
+        await expect(one).toHaveAttribute("aria-pressed", "false")
+        expect(new URL(page.url()).searchParams.get(param)).toBeNull()
+        await expect.poll(() => page.locator("article").count()).toBe(50)
+        seen.push(`${words}: ${shown}`)
+      }
+    }
+    console.log(`${width}x${height} strip`, JSON.stringify(seen))
+  })
+}
 
 test("a link that narrows the feed shows its stories at once", async ({ page }) => {
   for (const [width, height] of [[1920, 1080], [390, 844]]) {

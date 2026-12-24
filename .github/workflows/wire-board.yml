@@ -36,7 +36,9 @@ jobs:
       - run: npm run build
         if: ${{ !cancelled() }}
       - run: npx playwright install --with-deps chromium
+        if: ${{ !cancelled() }}
       - name: Start the site on cached live data
+        if: ${{ !cancelled() }}
         run: |
           cat > /tmp/cache.mjs <<'JS'
           import http from "node:http"
@@ -56,7 +58,7 @@ jobs:
           nohup node /tmp/cache.mjs > /tmp/cache.log 2>&1 &
           nohup npm start > /tmp/site.log 2>&1 &
           for i in $(seq 1 30); do curl -sf -o /dev/null localhost:3000/wire && exit 0; sleep 1; done; cat /tmp/site.log; exit 1
-      - name: Pictures and the seven-minute watch
+      - name: Pictures
         if: ${{ !cancelled() }}
         run: |
           mkdir -p shots
@@ -96,6 +98,33 @@ jobs:
           await strip.evaluate(() => document.getElementById("stories").scrollIntoView())
           await strip.waitForTimeout(8000)
           await strip.screenshot({ path: "shots/1440x900-6-strip.png" })
+          console.log("problems:", JSON.stringify(problems, null, 1))
+          await browser.close()
+          JS
+          node shots.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: web/shots
+          retention-days: 7
+      - run: npx playwright test --workers=1
+        if: ${{ !cancelled() }}
+      - name: Seven minutes left alone
+        if: ${{ !cancelled() }}
+        run: |
+          cat > watch.mjs <<'JS'
+          import { chromium } from "@playwright/test"
+          const browser = await chromium.launch()
+          const problems = []
+          const open = async (width, height, query = "", scale = 1) => {
+            const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale })
+            page.on("console", (m) => ["error", "warning"].includes(m.type()) && problems.push(`${width}: ${m.text()}`))
+            page.on("pageerror", (e) => problems.push(`${width}: ${e.message}`))
+            await page.goto("http://localhost:3000/wire" + query, { waitUntil: "networkidle" })
+            await page.waitForTimeout(5000)
+            return page
+          }
           // Left alone, for real: scrolled down, filtered, a row open. Nobody touches it for seven minutes.
           const wall = await open(1920, 1080)
           const polls = []
@@ -115,14 +144,12 @@ jobs:
           console.log("problems:", JSON.stringify(problems, null, 1))
           await browser.close()
           JS
-          node shots.mjs
-      - run: npx playwright test --workers=1
-        if: ${{ !cancelled() }}
+          node watch.mjs
       - run: cat /tmp/cache.log; tail -20 /tmp/site.log
         if: always()
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: shots
+          name: watch
           path: web/shots
           retention-days: 7

@@ -1,0 +1,128 @@
+# Lint, unit tests, a production build and the browser tests for feat/wire-board, with pictures of
+# /wire at each size and a seven-minute watch of the page left alone. Reads the public API through a
+# small cache, so a run costs it a few dozen requests.
+name: wire-board
+on:
+  push:
+    branches: [feat/wire-board]
+permissions:
+  contents: read
+concurrency:
+  group: wire-board
+  cancel-in-progress: true
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: web
+    env:
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+      NEXT_TELEMETRY_DISABLED: "1"
+      TZ: America/Los_Angeles
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run lint
+        if: ${{ !cancelled() }}
+      - run: npm test
+        if: ${{ !cancelled() }}
+      - run: npm run build
+        if: ${{ !cancelled() }}
+      - run: npx playwright install --with-deps chromium
+      - name: Start the site on cached live data
+        run: |
+          cat > /tmp/cache.mjs <<'JS'
+          import http from "node:http"
+          const kept = new Map()
+          http.createServer(async (req, res) => {
+            const now = Date.now()
+            let hit = kept.get(req.url)
+            if (!hit || now - hit.at > 45_000) {
+              hit = { at: now, answer: fetch("https://api.darkwire.tech" + req.url).then(async (r) => ({ status: r.status, body: await r.text() })) }
+              kept.set(req.url, hit)
+            }
+            const { status, body } = await hit.answer.catch((e) => ({ status: 502, body: String(e) }))
+            if (status !== 200) { kept.delete(req.url); console.log(status, req.url) }
+            res.writeHead(status, { "content-type": "application/json", "access-control-allow-origin": "*", "cache-control": "no-store" }).end(body)
+          }).listen(8000)
+          JS
+          nohup node /tmp/cache.mjs > /tmp/cache.log 2>&1 &
+          nohup npm start > /tmp/site.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf -o /dev/null localhost:3000/wire && exit 0; sleep 1; done; cat /tmp/site.log; exit 1
+      - name: Pictures and the seven-minute watch
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p shots
+          cat > shots.mjs <<'JS'
+          import { chromium } from "@playwright/test"
+          const browser = await chromium.launch()
+          const problems = []
+          const open = async (width, height, query = "", scale = 1) => {
+            const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale })
+            page.on("console", (m) => ["error", "warning"].includes(m.type()) && problems.push(`${width}: ${m.text()}`))
+            page.on("pageerror", (e) => problems.push(`${width}: ${e.message}`))
+            await page.goto("http://localhost:3000/wire" + query, { waitUntil: "networkidle" })
+            await page.waitForTimeout(5000)
+            return page
+          }
+          for (const [w, h, s] of [[1920, 1080, 1], [1440, 900, 1], [390, 844, 2], [2560, 1440, 1], [3440, 1440, 1], [1080, 1920, 1], [1280, 720, 1], [820, 1180, 1]]) {
+            const page = await open(w, h, "", s)
+            await page.screenshot({ path: `shots/${w}x${h}-1-board.png` })
+            for (const [n, id] of [["2-below", "trending"], ["3-stories", "stories"]]) {
+              await page.evaluate((i) => document.getElementById(i).scrollIntoView(), id)
+              await page.waitForTimeout(600)
+              await page.screenshot({ path: `shots/${w}x${h}-${n}.png` })
+            }
+            if (w === 390) await page.screenshot({ path: `shots/${w}x${h}-4-full.png`, fullPage: true })
+            console.log(w, h, "sideways:", await page.evaluate(() => document.documentElement.scrollWidth - innerWidth))
+            await page.close()
+          }
+          const kiosk = await open(1920, 1080, "?kiosk=1")
+          await kiosk.screenshot({ path: "shots/1920x1080-5-kiosk.png" })
+          console.log("kiosk scroll height", await kiosk.evaluate(() => [document.documentElement.scrollHeight, innerHeight]))
+          const fresh = await open(1920, 1080, "?preview=unseen")
+          await fresh.waitForTimeout(6500)
+          await fresh.screenshot({ path: "shots/1920x1080-6-new-critical.png" })
+          await fresh.waitForTimeout(12000)
+          await fresh.screenshot({ path: "shots/1920x1080-7-settled.png" })
+          const strip = await open(1440, 900, "?preview=unseen")
+          await strip.evaluate(() => document.getElementById("stories").scrollIntoView())
+          await strip.waitForTimeout(8000)
+          await strip.screenshot({ path: "shots/1440x900-6-strip.png" })
+          // Left alone, for real: scrolled down, filtered, a row open. Nobody touches it for seven minutes.
+          const wall = await open(1920, 1080)
+          const polls = []
+          wall.on("request", (r) => r.url().includes(":8000/feed?pinned") && polls.push(Date.now()))
+          await wall.getByRole("button", { name: "KEV", exact: true }).click()
+          await wall.waitForTimeout(1500)
+          await wall.locator('article button[aria-expanded="false"]').first().click()
+          await wall.evaluate(() => window.scrollTo(0, 1500))
+          const start = Date.now()
+          for (let i = 0; i <= 14; i++) {
+            const s = await wall.evaluate(() => ({ y: Math.round(scrollY), open: document.querySelectorAll('article [aria-expanded="true"]').length, url: location.search, idle: document.documentElement.hasAttribute("data-idle") }))
+            console.log(Math.round((Date.now() - start) / 1000) + "s", JSON.stringify(s))
+            if (i === 13) await wall.screenshot({ path: "shots/1920x1080-8-after-idle.png" })
+            await wall.waitForTimeout(30_000)
+          }
+          console.log("board polls:", polls.length, "gaps", polls.slice(1).map((t, i) => Math.round((t - polls[i]) / 1000)).join())
+          console.log("problems:", JSON.stringify(problems, null, 1))
+          await browser.close()
+          JS
+          node shots.mjs
+      - run: npx playwright test --workers=1
+        if: ${{ !cancelled() }}
+      - run: cat /tmp/cache.log; tail -20 /tmp/site.log
+        if: always()
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: web/shots
+          retention-days: 7

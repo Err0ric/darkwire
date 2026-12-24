@@ -1,34 +1,48 @@
-import { Bar, Loading, SkeletonFeedRows, SkeletonRail } from "@/components/Skeleton"
+import { Bar, Loading } from "@/components/Skeleton"
 
-// The wire while it renders: header, tabs line and a screen of rows at the real row height,
-// with the rails' columns in place so the feed does not change width when data arrives.
+import css from "@/components/wire/board.module.css"
+
+// The wire while it renders: the board's own frame (header, held rows beside the latest, the trace,
+// the bottom lines), so nothing moves when data arrives. The feed below it is off screen.
 export default function WireLoading() {
   return (
-    <main className="flex-1 page-frame pb-24">
+    <main className="flex-1">
       <Loading label="the wire" />
-      <div className="wire2:flex wire2:items-start wire2:gap-10 wire3:gap-(--col-gap)">
-        <aside className="mt-[103px] hidden w-(--left-rail-w) shrink-0 wire3:block">
-          <SkeletonRail />
-        </aside>
-        <div className="min-w-0 max-w-(--feed-max) flex-1">
-          {/* The one-line header: counts left, clock right. */}
-          <div className="flex h-7 items-center justify-between pt-6 md:mt-[33px] md:pt-0" aria-hidden>
-            <Bar className="h-3 w-[460px] max-w-[70%]" />
-            <Bar className="hidden h-4 w-[200px] min-[1200px]:block" />
+      <div className={css.board} aria-hidden>
+        <div className={css.frame}>
+          <div className={css.head}>
+            <Bar className="h-6 w-40" />
           </div>
-          <div className="mt-8 flex h-[46px] items-start gap-6 border-b border-rule md:mt-[32px]" aria-hidden>
-            {[18, 96, 64, 89, 71].map((w, i) => (
-              <Bar key={i} className="mt-1 h-3" style={{ width: w }} />
-            ))}
+          <div className={css.main}>
+            <div className={css.held}>
+              <h2>
+                <Bar className="h-[1em] w-44" />
+              </h2>
+              <ol>
+                {["w-[70%]", "w-[62%]", "w-[74%]", "w-[58%]", "w-[66%]"].map((width, i) => (
+                  <li key={width} className={i ? css.row : `${css.row} ${css.lead}`}>
+                    <Bar className="size-5" />
+                    <Bar className={`${i ? "h-4" : "h-7"} ${width}`} />
+                  </li>
+                ))}
+              </ol>
+            </div>
+            <div className={css.latest}>
+              <h2>
+                <Bar className="h-[1em] w-16" />
+              </h2>
+            </div>
           </div>
-          <div className="flex h-9 items-center" aria-hidden>
-            <Bar className="h-3 w-40" />
+          <div className={css.line}>
+            <div className={css.pulse} />
+            <div className={css.trace} />
           </div>
-          <SkeletonFeedRows count={14} />
+          <div className={css.foot}>
+            <p>&nbsp;</p>
+            <p>&nbsp;</p>
+            <p>&nbsp;</p>
+          </div>
         </div>
-        <aside className="mt-16 hidden shrink-0 wire2:mt-[103px] wire2:block wire2:w-[300px] wire3:w-(--rail-w)">
-          <SkeletonRail />
-        </aside>
       </div>
     </main>
   )

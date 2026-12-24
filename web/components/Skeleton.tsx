@@ -43,22 +43,6 @@ export function SkeletonFeedRows({ count = 12, className }: { count?: number; cl
   )
 }
 
-/** Short rail placeholder: a label and a few lines. */
-export function SkeletonRail({ sections = 3 }: { sections?: number }) {
-  return (
-    <div className="flex flex-col gap-10" aria-hidden>
-      {Array.from({ length: sections }, (_, i) => (
-        <div key={i} className="flex flex-col gap-3">
-          <Bar className="h-3 w-28" />
-          {Array.from({ length: 4 }, (_, j) => (
-            <Bar key={j} className={cn("h-2.5", j % 2 ? "w-[70%]" : "w-[85%]")} />
-          ))}
-        </div>
-      ))}
-    </div>
-  )
-}
-
 /** Screen-reader text for a loading page. */
 export function Loading({ label }: { label: string }) {
   return (

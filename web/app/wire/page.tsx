@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import { connection } from "next/server"
 
 import { WireBoard } from "@/components/wire/WireBoard"
-import { feedQuery, parseSeverity, stackCriticalQuery, TABS, type Filters, type WireData, type WireTab } from "@/lib/wire"
+import { boardQueries, feedQuery, parseSeverity, stackCriticalQuery, TABS, type BoardData, type Filters, type WireData, type WireTab } from "@/lib/wire"
 import { parseStack } from "@/lib/stack"
 import { getElsewhere, getFeed, getKev, getServices, getStatus, getVendors } from "@/lib/api"
 
@@ -13,6 +13,15 @@ export const metadata: Metadata = {
 }
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? ""
+
+const NO_BOARD: BoardData = { at: 0, pinned: [], kev: [], latest: [] }
+
+/** The board's rows as of now; one that fails is empty and the page's first poll fills it. */
+async function loadBoard(): Promise<BoardData> {
+  const answers = await Promise.allSettled(boardQueries().map((q) => getFeed(q)))
+  const [pinned, kev, latest] = answers.map((a) => (a.status === "fulfilled" ? a.value.items : []))
+  return { at: Date.now(), pinned, kev, latest }
+}
 
 export default async function Wire({ searchParams }: PageProps<"/wire">) {
   await connection()
@@ -27,7 +36,7 @@ export default async function Wire({ searchParams }: PageProps<"/wire">) {
     window: one(params.window) === "24h" ? "24h" : "",
   }
 
-  const [feed, status, vendors, elsewhere, kev, critical, services] = await Promise.allSettled([
+  const [feed, status, vendors, elsewhere, kev, critical, services, board] = await Promise.allSettled([
     getFeed({ ...feedQuery(filters, stack), limit: 50 }),
     getStatus(),
     getVendors("active"),
@@ -35,10 +44,12 @@ export default async function Wire({ searchParams }: PageProps<"/wire">) {
     getKev(7), // every addition of the week: the rail matches the header count
     stack.length ? getFeed(stackCriticalQuery(stack)).then((p) => p.total) : Promise.resolve(null),
     getServices("all"),
+    loadBoard(),
   ])
   const value = <T,>(r: PromiseSettledResult<T>, fallback: T) => (r.status === "fulfilled" ? r.value : fallback)
 
   const initial: WireData = {
+    board: value(board, NO_BOARD),
     filters,
     feed: value(feed, { items: [], total: 0 }),
     status: value(status, null),

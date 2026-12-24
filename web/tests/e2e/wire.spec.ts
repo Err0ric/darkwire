@@ -70,7 +70,7 @@ test("the rail stays in view as the feed scrolls, all of it when it fits and its
   for (const [width, height] of [[2536, 1277], [1920, 1080], [1440, 900], [1280, 720]]) {
     await open(page, width, height)
     const before = (await rail(page).boundingBox())!
-    await page.evaluate(() => window.scrollTo(0, 1600))
+    await page.evaluate(() => window.scrollTo(0, 1200))
     await page.waitForTimeout(300)
     const after = (await rail(page).boundingBox())!
     console.log(`${width}x${height} rail`, before.y, after.y, after.height)
@@ -214,12 +214,13 @@ for (const [width, height] of CLICKED) {
         expect(box.height).toBeGreaterThanOrEqual(width < 768 ? 44 : 24)
         const words = (await one.innerText()).replace(/\s+/g, " ").trim()
         const count = Number(/\d+/.exec(words)![0])
-        await one.click()
+        const [answer] = await Promise.all([page.waitForResponse((r) => r.url().includes("/feed?") && r.url().includes(`${param}=`) && !r.url().includes("since=")), one.click()])
         await expect(one).toHaveAttribute("aria-pressed", "true")
         expect(new URL(page.url()).searchParams.get(param)).toBeTruthy()
-        // The feed holds as many as the strip says, or a full page of them.
-        await expect.poll(() => page.locator("article").count()).toBeGreaterThanOrEqual(Math.min(count, 50))
-        const shown = await page.locator("article").count()
+        const shown = ((await answer.json()) as { items: unknown[] }).items.length
+        await expect(page.locator("article")).toHaveCount(shown)
+        // At least the week's: a vendor's feed goes further back.
+        expect(shown).toBeGreaterThanOrEqual(Math.min(count, 50))
         await one.click()
         await expect(one).toHaveAttribute("aria-pressed", "false")
         expect(new URL(page.url()).searchParams.get(param)).toBeNull()

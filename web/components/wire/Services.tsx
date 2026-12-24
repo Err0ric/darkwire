@@ -137,7 +137,7 @@ function GridItem({ s, href, picked = false }: { s: ServiceOut; href: string; pi
       <Link
         href={href}
         className={cn(
-          "max-md:tap flex min-w-0 items-center gap-1.5 outline-none hover:text-fg-2 focus-visible:text-fg-2",
+          "flex min-w-0 items-center gap-1.5 outline-none max-md:min-h-9 hover:text-fg-2 focus-visible:text-fg-2",
           picked ? "text-fg-2" : "text-muted",
         )}
       >

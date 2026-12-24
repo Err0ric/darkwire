@@ -531,6 +531,10 @@ export function WireBoard({ initial }: { initial: WireData }) {
           <div
             className={cn(
               "mb-4 flex items-center gap-5",
+              // They filter the feed, so they end where it does.
+              stack.length
+                ? "min-[1600px]:landscape:mr-[calc(var(--col-gap)+var(--rail-w))] min-[1600px]:landscape:ml-auto"
+                : "wide-wire:mr-[calc(var(--col-gap)+var(--rail-w))] wide-wire:ml-auto",
               stack.length
                 ? "min-[1340px]:mb-[10px] min-[1340px]:shrink-0"
                 : "min-[1200px]:mb-[10px] min-[1200px]:shrink-0",

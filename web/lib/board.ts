@@ -64,18 +64,19 @@ export interface TraceSize {
   hit: number
   /** The tallest spike. */
   high: number
-  /** Between two rows of names. */
+  /** Rows of names, and the step from one to the next. */
+  rows: number
   gap: number
 }
 
 export const TRACE: Record<"wide" | "phone", Omit<TraceSize, "width">> = {
-  wide: { height: 76, base: 70, end: 38, font: 12, half: 3.5, merge: 3, hit: 14, high: 28, gap: 13 },
-  phone: { height: 88, base: 82, end: 34, font: 11, half: 2.5, merge: 2, hit: 28, high: 38, gap: 14 },
+  // On half pixels, so the flat line is one sharp row of them.
+  wide: { height: 76, base: 70.5, end: 38, font: 12, half: 3.5, merge: 3, hit: 14, high: 36, rows: 2, gap: 14 },
+  phone: { height: 88, base: 82.5, end: 34, font: 11, half: 2.5, merge: 2, hit: 28, high: 38, rows: 3, gap: 14 },
 }
 
 /** Spike heights, px. A red one grows from `low` to its drawing's `high` with its vendor's stories. */
 const SPIKE = { low: 16, breach: 13, plain: 9, quiet: 6 } as const
-const NAME_ROWS = 3
 
 /** Who a red spike is about, and how many stories that vendor has: this week for one Darkwire tags,
  * else among the newest rows. */
@@ -109,8 +110,7 @@ export function spikeNamer(
 export interface Trace {
   /** The flat line with every spike on it. */
   line: string
-  /** The gray spikes alone, and the red ones. */
-  cold: string
+  /** The red spikes alone. */
   hot: string
   /** Names over the red spikes. `from`: where the lead line up to a raised name starts. `hit`: the
    * click target it belongs to. */
@@ -151,7 +151,6 @@ export function traceOf(items: readonly FeedItem[], nowMs: number, size: TraceSi
 
   let line = `M0 ${base}`
   let hot = ""
-  let cold = ""
   spikes.forEach((s, i) => {
     // Neighbors closer than two half-widths meet partway up instead of crossing.
     const side = (other: { x: number; h: number } | undefined, dir: 1 | -1) => {
@@ -163,7 +162,6 @@ export function traceOf(items: readonly FeedItem[], nowMs: number, size: TraceSi
     const path = `${side(spikes[i - 1], -1)}L${n(s.x)} ${n(base - s.h)}L${side(spikes[i + 1], 1)}`
     line += `L${path}`
     if (s.red) hot += `M${path}`
-    else cold += `M${path}`
   })
   line += `L${n(now)} ${base}`
 
@@ -184,11 +182,11 @@ export function traceOf(items: readonly FeedItem[], nowMs: number, size: TraceSi
     return { x: n(tallest[0].x), from: n(from), width: n(Math.min(at + size.hit, right) - from), items: tallest.flatMap((s) => s.items) }
   })
 
-  // Names in three rows above the tallest spike, set right to left, so a name never sits on its
-  // neighbor or its neighbor's lead line. One with no room is left out (the pointer still names it),
-  // and one too close to the right edge goes on the left of its spike.
+  // Names in rows above the tallest spike, set right to left, so a name never sits on its neighbor or
+  // its neighbor's lead line. Right of its spike where there is room, else left of it, else a row up;
+  // one with no room at all is left out (the pointer still names it).
   const labels: Trace["labels"] = []
-  const taken = Array<number>(NAME_ROWS).fill(Infinity)
+  const taken = Array<number>(size.rows).fill(Infinity)
   const rowY = (row: number) => base - high - 5 - row * size.gap
   for (const s of [...spikes].reverse()) {
     if (!s.name) continue
@@ -199,19 +197,23 @@ export function traceOf(items: readonly FeedItem[], nowMs: number, size: TraceSi
       const tip = base - s.h - 3
       labels.push({ x: n(left ? s.x + 1 : s.x - 1), y, text: s.name ?? "", from: tip - y > 6 ? n(tip) : null, left, hit })
     }
-    if (s.x + width > size.width) {
+    const fits = s.x + width <= size.width
+    if (!fits || s.x + width >= taken[0]) {
       const start = s.x - width
-      if (start < 0 || s.x >= taken[0] || spikes.some((o) => o !== s && o.red && o.x > start && o.x < s.x)) continue
-      taken[0] = start
-      label(0, true)
-      continue
+      const free = start >= 0 && s.x + 1 < taken[0] && !spikes.some((o) => o !== s && o.red && o.x > start - 4 && o.x < s.x)
+      if (free) {
+        taken[0] = start
+        label(0, true)
+        continue
+      }
+      if (!fits) continue
     }
     const row = taken.findIndex((from) => s.x + width < from)
     if (row < 0) continue
     for (let r = 0; r <= row; r++) taken[r] = s.x - 6
     label(row, false)
   }
-  return { line, cold, hot, labels, hits }
+  return { line, hot, labels, hits }
 }
 
 // ---------------------------------------------------------------- KEV by vendor

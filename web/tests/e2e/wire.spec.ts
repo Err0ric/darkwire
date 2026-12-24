@@ -232,6 +232,44 @@ for (const [width, height] of CLICKED) {
   })
 }
 
+for (const [width, height] of CLICKED) {
+  test(`search and the vendor menu filter the feed where they stand, at ${width}x${height}`, async ({ page }) => {
+    await open(page, width, height)
+    const box = page.getByRole("searchbox")
+    const word = (await page.locator("article a").first().innerText()).split(/\s+/).sort((a, b) => b.length - a.length)[0]
+    if (width >= 1440) {
+      // Their end is the feed's.
+      const [ends, feed] = await page.evaluate(() => [document.querySelector("input[type=search]")!, document.querySelector("article")!].map((e) => e.getBoundingClientRect().right))
+      expect(Math.abs(ends - feed)).toBeLessThanOrEqual(1)
+    }
+    await box.click()
+    await box.pressSequentially(word)
+    await expect(page).toHaveURL(/[?&]q=/)
+    await expect.poll(() => page.locator("article").count()).toBeLessThan(50)
+    expect(await page.locator("article").count()).toBeGreaterThan(0)
+    await page.keyboard.press("Escape")
+    await expect.poll(() => page.locator("article").count()).toBe(50)
+    await page.getByRole("combobox", { name: "Vendor" }).click()
+    await page.getByRole("option", { name: "Microsoft", exact: true }).click()
+    await expect(page).toHaveURL(/vendor=microsoft/)
+    await expect.poll(() => page.locator("article").count()).toBeLessThan(50)
+  })
+}
+
+test("with My stack's extra tab, the vendor menu and search stay clear of the tabs and end with the feed", async ({ page }) => {
+  for (const [width, height] of [[1440, 900], [1600, 900], [1800, 1010]]) {
+    await page.setViewportSize({ width, height })
+    await page.goto("/wire?stack=microsoft")
+    await expect(page.getByRole("button", { name: "My stack" })).toBeVisible()
+    const x = await page.evaluate(() => {
+      const right = (s: string) => document.querySelector(s)!.getBoundingClientRect().right
+      return { tabs: right('nav[aria-label="Categories"] button:last-child'), vendor: document.querySelector('[aria-label="Vendor"]')!.getBoundingClientRect().left, search: right("input[type=search]"), feed: right("article") }
+    })
+    expect(x.vendor).toBeGreaterThan(x.tabs + 8)
+    if (width >= 1600) expect(Math.abs(x.search - x.feed)).toBeLessThanOrEqual(1)
+  }
+})
+
 test("a link that narrows the feed shows its stories at once", async ({ page }) => {
   for (const [width, height] of [[1920, 1080], [390, 844]]) {
     await open(page, width, height, "?severity=critical")

@@ -53,7 +53,7 @@ export function TraceLine({
 
   return (
     <section aria-labelledby="trace-title">
-      <div data-trace-head className="flex items-baseline justify-between gap-4 text-[13px] leading-5">
+      <div data-trace-head className="flex items-baseline justify-between gap-4 text-[13px] leading-5 min-[1280px]:justify-end">
         <h2 id="trace-title" className="text-[15px] font-medium whitespace-nowrap text-fg">
           Last 24 hours
         </h2>
@@ -79,8 +79,7 @@ export function TraceLine({
           />
         ))}
         <svg role="img" aria-label="Stories over the last 24 hours" viewBox={`0 0 ${size.width} ${size.height}`} className={cn(css.svg, "pointer-events-none relative")} fontSize={size.font}>
-          <path d={`M0 ${size.base}H${end}`} className={css.base} />
-          <path d={trace.cold} className={css.line} />
+          <path d={trace.line} className={css.line} />
           <path d={trace.hot} className={css.hot} />
           {trace.labels.map((l) => (
             <g key={`${l.text}-${l.x}`}>

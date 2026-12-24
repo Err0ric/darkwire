@@ -131,7 +131,7 @@ export function TrendStrip({
       ]
     : []
   return (
-    <div className="grid grid-cols-1 gap-y-3 pt-5 md:pt-6 min-[1280px]:grid-cols-[minmax(0,auto)_minmax(360px,38%)] min-[1280px]:items-end min-[1280px]:justify-between min-[1280px]:gap-x-12 min-[2200px]:grid-cols-[minmax(0,auto)_33%]">
+    <div className="grid grid-cols-1 gap-y-3 pt-5 md:pt-6 min-[1280px]:grid-cols-[minmax(0,auto)_minmax(360px,38%)] min-[1280px]:items-end min-[1280px]:justify-between min-[1280px]:gap-x-12 wide-wire:grid-cols-[minmax(0,auto)_min(44%,690px)]">
       <div className="min-w-0 md:space-y-2">
         <CountLine id="trending-title" title="Trending">
           {active.map((v) => (
@@ -167,9 +167,9 @@ export function TrendStrip({
   )
 }
 
-// From 1700px the 24-hour line's words stand left of it, on the same two lines as the counts.
+// The 24-hour line's words stand right of it, on the same two lines as the counts.
 const TRACE_BESIDE =
-  "min-[1700px]:[&>section]:grid min-[1700px]:[&>section]:grid-cols-[10rem_minmax(0,1fr)] min-[1700px]:[&>section]:items-end min-[1700px]:[&_[data-trace-head]]:flex-col min-[1700px]:[&_[data-trace-head]]:items-start min-[1700px]:[&_[data-trace-head]]:gap-2 min-[1700px]:[&_[data-trace-head]]:leading-6"
+  "wide-wire:[&>section]:grid wide-wire:[&>section]:grid-cols-[minmax(0,1fr)_10.5rem] wide-wire:[&>section]:items-end wide-wire:[&_[data-trace-head]]:order-1 wide-wire:[&_[data-trace-head]]:flex-col wide-wire:[&_[data-trace-head]]:items-end wide-wire:[&_[data-trace-head]]:gap-2 wide-wire:[&_[data-trace-head]]:leading-6"
 
 function CountLine({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (

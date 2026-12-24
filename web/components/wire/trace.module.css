@@ -1,8 +1,8 @@
 /* The 24-hour line (TraceLine.tsx), drawn at 1px per unit. */
 .svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.base, .line, .hot, .lead { fill: none; stroke-linejoin: round; }
-.base { stroke: var(--rule); stroke-width: 1; }
-.line { stroke: var(--medium); stroke-width: 1.2; }
+.line, .hot, .lead { fill: none; stroke-linejoin: round; }
+/* One wire: flat between stories and up over each, in one quiet gray. */
+.line { stroke: var(--dim); stroke-width: 1; }
 .hot { stroke: var(--critical); stroke-width: 2; }
 .lead { stroke: var(--dim); stroke-width: 1; }
 

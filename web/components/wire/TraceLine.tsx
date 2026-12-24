@@ -12,7 +12,7 @@ import { age } from "@/lib/time"
 
 import css from "./trace.module.css"
 
-/** The last 24 hours, one spike per story. Red: critical, KEV or exploited, named by vendor and
+/** The last 24 hours, one spike per story. Red: critical, KEV or exploited, named by vendor (or not at all) and
  * taller the more stories that vendor has. The pointer or keyboard focus shows a spike's
  * story and CVE; a click opens it in the feed (`onOpen`). Two stories too close to click apart share
  * a target, which opens the taller one: in the feed they are neighbors anyway. */
@@ -31,7 +31,7 @@ export function TraceLine({
 }) {
   const { latest, now, checkedAt, checks, failed } = board
   const box = useRef<HTMLDivElement>(null)
-  const [size, setSize] = useState({ ...TRACE.wide, width: 632 })
+  const [size, setSize] = useState({ ...TRACE.wide, width: 560 })
   useEffect(() => {
     const el = box.current
     if (!el) return
@@ -53,7 +53,7 @@ export function TraceLine({
 
   return (
     <section aria-labelledby="trace-title">
-      <div className="flex items-baseline justify-between gap-4 text-[13px] leading-5">
+      <div data-trace-head className="flex items-baseline justify-between gap-4 text-[13px] leading-5">
         <h2 id="trace-title" className="text-[15px] font-medium whitespace-nowrap text-fg">
           Last 24 hours
         </h2>
@@ -66,11 +66,11 @@ export function TraceLine({
             type="button"
             data-item={h.items[0].id}
             data-spike={isHeld(h.items[0]) ? "red" : "gray"}
-            aria-label={`${isHeld(h.items[0]) ? `${nameOf(h.items[0]).name}: ` : ""}${h.items[0].headline}`}
+            aria-label={[isHeld(h.items[0]) && nameOf(h.items[0]).name, h.items[0].headline].filter(Boolean).join(": ")}
             // The red ones are in the tab order; every other story is a row of the feed.
             tabIndex={isHeld(h.items[0]) ? 0 : -1}
-            style={{ left: h.from, width: h.width }}
-            className={cn("absolute top-[41px] -bottom-2 cursor-pointer outline-offset-[-1px]", i === over && "bg-surface")}
+            style={{ left: h.from, width: h.width, top: size.height - 40 }}
+            className={cn("absolute -bottom-2 cursor-pointer outline-offset-[-1px]", i === over && "bg-surface")}
             onClick={() => onOpen(h.items[0])}
             onPointerEnter={() => setOver(i)}
             onPointerLeave={() => setOver(null)}
@@ -79,9 +79,9 @@ export function TraceLine({
           />
         ))}
         <svg role="img" aria-label="Stories over the last 24 hours" viewBox={`0 0 ${size.width} ${size.height}`} className={cn(css.svg, "pointer-events-none relative")} fontSize={size.font}>
-          <path d={trace.line} className={css.line} />
+          <path d={`M0 ${size.base}H${end}`} className={css.base} />
+          <path d={trace.cold} className={css.line} />
           <path d={trace.hot} className={css.hot} />
-          <path key={checks} d={trace.line} pathLength={1000} className={css.beat} />
           {trace.labels.map((l) => (
             <g key={`${l.text}-${l.x}`}>
               {l.from !== null && <path d={`M${l.left ? l.x - 1 : l.x + 1} ${l.from}V${l.y + 4}`} className={css.lead} />}
@@ -100,7 +100,7 @@ export function TraceLine({
               </text>
             </g>
           ))}
-          <circle cx={end} cy={size.base} r={3.5} className="fill-critical" />
+          <circle key={checks} cx={end} cy={size.base} r={3.5} className={cn("fill-critical", css.beat)} />
           <text x={end + 9} y={size.base + 4} className="fill-muted">
             now
           </text>
@@ -117,7 +117,7 @@ export function TraceLine({
               {[
                 story.cve_id,
                 story.cvss?.toFixed(1),
-                who && story.vendor ? `${who.name}, ${who.stories} ${who.stories === 1 ? "story" : "stories"} this week` : null,
+                who?.name && story.vendor ? `${who.name}, ${who.stories} ${who.stories === 1 ? "story" : "stories"} this week` : null,
                 `${age(story.last_event_at, now)} ago`,
                 hit.items.length > 1 ? `${hit.items.length - 1} more here` : null,
               ]

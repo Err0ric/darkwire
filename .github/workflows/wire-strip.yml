@@ -1,0 +1,103 @@
+# TEMPORARY, for feat/wire-strip: lint, unit tests, build and browser tests of two versions of the
+# strip over the wire's feed, with pictures. Reads the public API through a small cache.
+name: wire-strip
+on:
+  push:
+    branches: [feat/wire-strip]
+permissions:
+  contents: read
+concurrency:
+  group: wire-strip
+  cancel-in-progress: true
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        strip: [tight, slim]
+    defaults:
+      run:
+        working-directory: web
+    env:
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+      NEXT_PUBLIC_STRIP: ${{ matrix.strip }}
+      NEXT_TELEMETRY_DISABLED: "1"
+      TZ: America/Los_Angeles
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run lint
+        if: ${{ !cancelled() }}
+      - run: npm test
+        if: ${{ !cancelled() }}
+      - run: npm run build
+        if: ${{ !cancelled() }}
+      - run: npx playwright install --with-deps chromium
+        if: ${{ !cancelled() }}
+      - name: Start the site on cached live data
+        if: ${{ !cancelled() }}
+        run: |
+          cat > /tmp/cache.mjs <<'JS'
+          import http from "node:http"
+          const kept = new Map()
+          http.createServer(async (req, res) => {
+            const now = Date.now()
+            let hit = kept.get(req.url)
+            if (!hit || now - hit.at > 45_000) {
+              hit = { at: now, answer: fetch("https://api.darkwire.tech" + req.url).then(async (r) => ({ status: r.status, body: await r.text() })) }
+              kept.set(req.url, hit)
+            }
+            const { status, body } = await hit.answer.catch((e) => ({ status: 502, body: String(e) }))
+            if (status !== 200) { kept.delete(req.url); console.log(status, req.url) }
+            res.writeHead(status, { "content-type": "application/json", "access-control-allow-origin": "*", "cache-control": "no-store" }).end(body)
+          }).listen(8000)
+          JS
+          nohup node /tmp/cache.mjs > /tmp/cache.log 2>&1 &
+          nohup npm start > /tmp/site.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf -o /dev/null localhost:3000/wire && exit 0; sleep 1; done; cat /tmp/site.log; exit 1
+      - name: Pictures
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p shots
+          cat > shots.mjs <<'JS'
+          import { chromium } from "@playwright/test"
+          const browser = await chromium.launch()
+          const problems = []
+          const V = process.env.NEXT_PUBLIC_STRIP
+          for (const [w, h, s] of [[2536, 1277, 1], [1800, 1010, 2], [1920, 1080, 1], [1440, 900, 1], [1280, 720, 1], [820, 1180, 1], [390, 844, 2], [3440, 1440, 1]]) {
+            const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: s })
+            page.on("console", (m) => ["error", "warning"].includes(m.type()) && problems.push(`${w}: ${m.text()}`))
+            page.on("pageerror", (e) => problems.push(`${w}: ${e.message}`))
+            await page.goto("http://localhost:3000/wire", { waitUntil: "networkidle" })
+            await page.waitForTimeout(5000)
+            const at = await page.evaluate(() => ({ first: Math.round(document.querySelector("article").getBoundingClientRect().top), fit: [...document.querySelectorAll("article")].filter((r) => r.getBoundingClientRect().bottom <= innerHeight).length,
+              red: document.querySelectorAll('[data-spike="red"]').length, names: [...document.querySelectorAll("[data-trace] svg g text")].map((t) => t.textContent).join(),
+              cut: [...document.querySelectorAll("section[aria-labelledby] span.truncate")].filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent).join() }))
+            console.log(V, `${w}x${h}`, JSON.stringify(at))
+            await page.screenshot({ path: `shots/${V}-${w}x${h}.jpg`, quality: 86 })
+            if (w === 1800) {
+              await page.getByRole("region", { name: /trending/i }).getByRole("button").first().click()
+              await page.waitForTimeout(1500)
+              await page.mouse.move(5, 5)
+              await page.screenshot({ path: `shots/${V}-${w}x${h}-filtered.jpg`, quality: 84 })
+            }
+            await page.close()
+          }
+          console.log("problems:", JSON.stringify(problems, null, 1))
+          await browser.close()
+          JS
+          node shots.mjs
+      - name: Pictures as text
+        if: always()
+        run: for f in shots/*.jpg; do echo "FILE $f"; base64 -w 4000 "$f"; echo ENDFILE; rm "$f"; done
+      - run: npx playwright test --workers=1
+        if: ${{ !cancelled() }}
+      - run: cat /tmp/cache.log; tail -20 /tmp/site.log
+        if: always()

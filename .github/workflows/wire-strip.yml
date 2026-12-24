@@ -63,7 +63,7 @@ jobs:
         run: |
           cat > snap.mjs <<'JS'
           import { chromium } from "@playwright/test"
-          import { gzipSync } from "node:zlib"
+          import { writeFileSync } from "node:fs"
           const api = async (p) => (await fetch("http://localhost:8000" + p)).json()
           const browser = await chromium.launch()
           const page = await browser.newPage({ viewport: { width: 1800, height: 1010 } })
@@ -119,11 +119,60 @@ jobs:
           for (const k of kev) if (k.vendor) byCve[k.cve_id] = k.vendor
           const out = { now, html, css, states, open, items, vendors: vendors.map(({ slug, items_7d }) => ({ slug, items_7d })), byCve }
           console.log("states", Object.keys(states).join(), "open", Object.keys(open).length, "bad", Object.values(open).filter((h) => /unreachable|could not|couldn/i.test(h)).length, "bytes", JSON.stringify(out).length)
-          console.log("FILE snap.json.gz")
-          console.log(gzipSync(JSON.stringify(out)).toString("base64").replace(/(.{4000})/g, "$1\n"))
-          console.log("ENDFILE")
+          writeFileSync("snap.json", JSON.stringify(out))
           await browser.close()
           JS
           node snap.mjs
+          node preview/build.mjs
+      - name: Try the saved copy
+        run: |
+          mkdir -p shots
+          cat > try.mjs <<'JS'
+          import { chromium } from "@playwright/test"
+          const browser = await chromium.launch()
+          for (const [w, h, s] of [[1800, 1010, 2], [2536, 1277, 1], [390, 844, 2]]) {
+            const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: s })
+            const bad = []
+            page.on("console", (m) => m.type() === "error" && bad.push(m.text()))
+            page.on("pageerror", (e) => bad.push(e.message))
+            await page.goto("file://" + process.cwd() + "/preview.html")
+            await page.waitForTimeout(1500)
+            const see = () => page.evaluate(() => ({ rows: document.querySelectorAll("article").length, open: document.querySelectorAll('article [aria-expanded="true"]').length, base: getComputedStyle(document.getElementById("base")).display, wide: document.documentElement.scrollWidth - innerWidth, y: Math.round(scrollY), pressed: [...document.querySelectorAll('main [aria-pressed="true"]')].map((e) => e.innerText.replace(/\s+/g, " ")).join() }))
+            console.log("TRY", w, "start", JSON.stringify(await see()))
+            await page.screenshot({ path: `shots/p-${w}-top.jpg`, quality: 86 })
+            await page.getByRole("button", { name: "No line" }).click()
+            console.log("TRY", w, "no line", JSON.stringify(await see()))
+            await page.locator("article [role=group]").nth(3).click({ position: { x: 5, y: 10 } })
+            console.log("TRY", w, "row", JSON.stringify(await see()))
+            await page.locator("article [role=group]").nth(3).click({ position: { x: 5, y: 10 } })
+            console.log("TRY", w, "row closed", JSON.stringify(await see()))
+            const n = await page.locator("[data-trace] button").count()
+            let ok = 0
+            for (let i = 0; i < n; i++) { await page.evaluate(() => scrollTo(0, 0)); await page.locator("[data-trace] button").nth(i).click(); if ((await see()).open > 0) ok++; await page.evaluate(() => document.querySelectorAll('article [aria-expanded="true"]').forEach((b) => b.click())) }
+            console.log("TRY", w, "spikes opened", ok, "of", n)
+            await page.evaluate(() => scrollTo(0, 0))
+            await page.locator("[data-trace] button[tabindex='0']").last().hover()
+            await page.waitForTimeout(200)
+            await page.screenshot({ path: `shots/p-${w}-hover.jpg`, quality: 80 })
+            await page.mouse.move(3, 3)
+            const strip = page.getByRole("region", { name: /trending|severity/i }).getByRole("button")
+            await strip.nth(0).click(); console.log("TRY", w, "vendor", JSON.stringify(await see()))
+            await strip.nth(0).click(); console.log("TRY", w, "cleared", JSON.stringify(await see()))
+            await page.getByRole("button", { name: "KEV", exact: true }).click(); console.log("TRY", w, "KEV", JSON.stringify(await see()))
+            await page.getByRole("button", { name: "Elsewhere", exact: true }).click(); console.log("TRY", w, "Elsewhere", JSON.stringify(await see()))
+            await page.getByRole("button", { name: "All", exact: true }).click()
+            await page.evaluate(() => scrollTo(0, 900)); await page.waitForTimeout(400)
+            await page.screenshot({ path: `shots/p-${w}-down.jpg`, quality: 80 })
+            console.log("TRY", w, "errors", JSON.stringify(bad))
+            await page.close()
+          }
+          await browser.close()
+          JS
+          node try.mjs
+      - name: Out
+        if: always()
+        run: |
+          gzip -k preview.html
+          for f in preview.html.gz shots/*.jpg; do echo "FILE $f"; base64 -w 4000 "$f"; echo ENDFILE; done
       - run: cat /tmp/cache.log
         if: always()

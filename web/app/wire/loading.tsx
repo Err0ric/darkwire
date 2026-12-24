@@ -1,46 +1,33 @@
 import { Bar, Loading } from "@/components/Skeleton"
 
-import css from "@/components/wire/board.module.css"
-
-// The wire while it renders: the board's own frame (header, held rows beside the latest, the trace,
-// the bottom lines), so nothing moves when data arrives. The feed below it is off screen.
+// The wire while it renders: header, strip, tabs, then rows beside the rail, at the real page's
+// heights, so nothing moves when data arrives.
 export default function WireLoading() {
+  const widths = ["w-[62%]", "w-[48%]", "w-[70%]", "w-[55%]", "w-[40%]", "w-[66%]"]
   return (
     <main className="flex-1">
       <Loading label="the wire" />
-      <div className={css.board} aria-hidden>
-        <div className={css.frame}>
-          <div className={css.head}>
-            <Bar className="h-6 w-40" />
+      <div className="wire-frame page-frame" aria-hidden>
+        <div className="flex h-8 items-center pt-5 md:pt-6">
+          <Bar className="h-6 w-40" />
+        </div>
+        <div className="mt-10 grid gap-x-12 gap-y-5 min-[1200px]:grid-cols-[5fr_4fr] min-[1700px]:grid-cols-[10fr_7fr_8fr] min-[1700px]:gap-x-16">
+          <Bar className="h-[88px] bg-surface" />
+          <Bar className="h-[88px] bg-surface" />
+          <Bar className="h-[110px] bg-surface min-[1200px]:col-span-2 min-[1700px]:col-span-1" />
+        </div>
+        <div className="mt-5 h-[50px] border-b border-rule" />
+        <div className="mt-[42px] flex gap-(--col-gap)">
+          <div className="min-w-0 max-w-(--feed-max) flex-1">
+            {Array.from({ length: 12 }, (_, i) => (
+              <div key={i} className="flex h-[58px] items-center gap-5 border-b border-rule">
+                <Bar className="size-5 shrink-0" />
+                <Bar className={`h-4 ${widths[i % widths.length]}`} />
+              </div>
+            ))}
           </div>
-          <div className={css.main}>
-            <div className={css.held}>
-              <h2>
-                <Bar className="h-[1em] w-44" />
-              </h2>
-              <ol>
-                {["w-[70%]", "w-[62%]", "w-[74%]", "w-[58%]", "w-[66%]"].map((width, i) => (
-                  <li key={width} className={i ? css.row : `${css.row} ${css.lead}`}>
-                    <Bar className="size-5" />
-                    <Bar className={`${i ? "h-4" : "h-7"} ${width}`} />
-                  </li>
-                ))}
-              </ol>
-            </div>
-            <div className={css.latest}>
-              <h2>
-                <Bar className="h-[1em] w-16" />
-              </h2>
-            </div>
-          </div>
-          <div className={css.line}>
-            <div className={css.pulse} />
-            <div className={css.trace} />
-          </div>
-          <div className={css.foot}>
-            <p>&nbsp;</p>
-            <p>&nbsp;</p>
-            <p>&nbsp;</p>
+          <div className="hidden w-(--rail-w) shrink-0 wire2:block">
+            <Bar className="mt-3 h-[640px] bg-surface" />
           </div>
         </div>
       </div>

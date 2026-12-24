@@ -1,0 +1,149 @@
+"use client"
+
+import { useEffect, useMemo, useRef, useState } from "react"
+import { cn } from "cn"
+
+import type { useBoard } from "@/components/wire/useBoard"
+import type { FeedItem, KevRow, Status, VendorOut } from "@/lib/api"
+import { isHeld, span, spikeNamer, TRACE, traceOf } from "@/lib/board"
+import { useClock } from "@/lib/clock"
+import { lastSyncAt, syncState } from "@/lib/sync"
+import { age } from "@/lib/time"
+
+import css from "./trace.module.css"
+
+/** The last 24 hours, one spike per story. Red: critical, KEV or exploited, named by vendor and
+ * taller the more stories that vendor has this week. The pointer or keyboard focus shows a spike's
+ * story and CVE; a click opens it in the feed (`onOpen`). Two stories too close to click apart share
+ * a target, which opens the taller one: in the feed they are neighbors anyway. */
+export function TraceLine({
+  board,
+  status,
+  vendors,
+  kev,
+  onOpen,
+}: {
+  board: ReturnType<typeof useBoard>
+  status: Status | null
+  vendors: VendorOut[]
+  kev: KevRow[]
+  onOpen: (item: FeedItem) => void
+}) {
+  const { latest, now, checkedAt, checks, failed } = board
+  const box = useRef<HTMLDivElement>(null)
+  const [size, setSize] = useState({ ...TRACE.wide, width: 632 })
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const measure = () => setSize({ ...(window.innerWidth < 768 ? TRACE.phone : TRACE.wide), width: Math.max(200, el.clientWidth) })
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const nameOf = useMemo(() => spikeNamer(vendors, kev), [vendors, kev])
+  const trace = useMemo(() => traceOf(latest, now, size, nameOf), [latest, now, size, nameOf])
+  const [over, setOver] = useState<number | null>(null)
+  const hit = over === null ? undefined : trace.hits[over]
+  const story = hit?.items[0]
+  const who = story && isHeld(story) ? nameOf(story) : null
+  const end = size.width - size.end
+  // The tooltip starts at its spike, less whatever would push its 420px past the drawing.
+  const slack = Math.max(0, size.width - 420)
+
+  return (
+    <section aria-labelledby="trace-title">
+      <div className="flex items-baseline justify-between gap-4 text-[13px] leading-5">
+        <h2 id="trace-title" className="text-[15px] font-medium whitespace-nowrap text-fg">
+          Last 24 hours
+        </h2>
+        <Checked checkedAt={checkedAt} failed={failed} status={status} />
+      </div>
+      <div ref={box} data-trace className="relative" style={{ height: size.height }}>
+        {trace.hits.map((h, i) => (
+          <button
+            key={h.items[0].id}
+            type="button"
+            data-item={h.items[0].id}
+            data-spike={isHeld(h.items[0]) ? "red" : "gray"}
+            aria-label={`${isHeld(h.items[0]) ? `${nameOf(h.items[0]).name}: ` : ""}${h.items[0].headline}`}
+            // The red ones are in the tab order; every other story is a row of the feed.
+            tabIndex={isHeld(h.items[0]) ? 0 : -1}
+            style={{ left: h.from, width: h.width }}
+            className={cn("absolute top-[41px] -bottom-2 cursor-pointer outline-offset-[-1px]", i === over && "bg-surface")}
+            onClick={() => onOpen(h.items[0])}
+            onPointerEnter={() => setOver(i)}
+            onPointerLeave={() => setOver(null)}
+            onFocus={() => setOver(i)}
+            onBlur={() => setOver(null)}
+          />
+        ))}
+        <svg role="img" aria-label="Stories over the last 24 hours" viewBox={`0 0 ${size.width} ${size.height}`} className={cn(css.svg, "pointer-events-none relative")} fontSize={size.font}>
+          <path d={trace.line} className={css.line} />
+          <path d={trace.hot} className={css.hot} />
+          <path key={checks} d={trace.line} pathLength={1000} className={css.beat} />
+          {trace.labels.map((l) => (
+            <g key={`${l.text}-${l.x}`}>
+              {l.from !== null && <path d={`M${l.left ? l.x - 1 : l.x + 1} ${l.from}V${l.y + 4}`} className={css.lead} />}
+              {/* The name belongs to its spike: same click, same tooltip. The spike's own button is
+                  what the keyboard reaches. */}
+              <text
+                x={l.x}
+                y={l.y}
+                textAnchor={l.left ? "end" : "start"}
+                className={cn("pointer-events-auto cursor-pointer font-medium", l.hit === over ? "fill-critical-text" : "fill-fg")}
+                onClick={() => onOpen(trace.hits[l.hit].items[0])}
+                onPointerEnter={() => setOver(l.hit)}
+                onPointerLeave={() => setOver(null)}
+              >
+                {l.text}
+              </text>
+            </g>
+          ))}
+          <circle cx={end} cy={size.base} r={3.5} className="fill-critical" />
+          <text x={end + 9} y={size.base + 4} className="fill-muted">
+            now
+          </text>
+        </svg>
+        {hit && story && (
+          <div
+            data-trace-tip
+            aria-hidden
+            className="pointer-events-none absolute top-full z-20 mt-2.5 w-max max-w-[min(420px,calc(100vw-32px))] rounded-control border border-rule bg-surface px-3 py-2 text-[13px] leading-[18px] text-fg"
+            style={hit.x > size.width / 2 ? { right: Math.min(size.width - hit.x, slack) } : { left: Math.min(hit.x, slack) }}
+          >
+            {story.headline}
+            <p className="mt-1 font-mono text-xs text-muted">
+              {[
+                story.cve_id,
+                story.cvss?.toFixed(1),
+                who?.week ? `${who.name}, ${who.week} ${who.week === 1 ? "story" : "stories"} this week` : null,
+                `${age(story.last_event_at, now)} ago`,
+                hit.items.length > 1 ? `${hit.items.length - 1} more here` : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          </div>
+        )}
+      </div>
+    </section>
+  )
+}
+
+/** "checked 12 seconds ago": says the page is alive while nothing happens, and in red when the feed
+ * or its sources have stopped. Ticks on its own, so nothing else re-renders. */
+function Checked({ checkedAt, failed, status }: { checkedAt: number; failed: boolean; status: Status | null }) {
+  const clock = useClock()
+  if (!clock) return null
+  const now = clock.getTime()
+  const seconds = Math.max(0, Math.round((now - checkedAt) / 1000))
+  const synced = lastSyncAt(status)
+  const stalled = !failed && (status?.sync.last_ok === false || syncState(status, false, now) === "stale")
+  if (failed) return <p className="text-critical-text">Feed unreachable, trying again every minute</p>
+  if (stalled && synced) return <p className="text-critical-text">Sources last read {span(now - synced)} ago</p>
+  return (
+    <p className="truncate text-dim-text tabular-nums">
+      {seconds < 2 ? "checked just now" : seconds < 120 ? `checked ${seconds} seconds ago` : `checked ${span(seconds * 1000)} ago`}
+    </p>
+  )
+}

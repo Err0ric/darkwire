@@ -198,7 +198,7 @@ export function Nav() {
   )
 
   if (wirePage) {
-    // The wire opens on the board, which has its own header (components/wire/Board.tsx). From
+    // The wire has its own header (components/wire/WireHead.tsx), which scrolls away. From
     // 900px this condensed bar appears (150ms fade) once the feed's tabs reach the top. Fixed, so
     // the feed never moves. Its counts and clock are the wire's, put into the slot by a portal. A
     // labelled region, not a second banner or Main nav.

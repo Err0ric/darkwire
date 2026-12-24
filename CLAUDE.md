@@ -2,7 +2,7 @@
 
 Live board of security news and CVEs. One merged feed, tagged by vendor, scored by CVSS, flagged by KEV. No accounts, no email, no ads, no tracking. Someone opens it in the morning and leaves it on a second monitor.
 
-Reference mockups: `/design-refs/home.png`, and for `/wire` `/design-refs/wire-board.png` (the board, and the page one scroll down; made 2026-12-23 from the live site's rows). `/design-refs/wire.png` is the wire before the board. Match them. When in doubt, do less.
+Reference mockups: `/design-refs/home.png`, and for `/wire` `/design-refs/wire-board.png` (2500x1250; made 2026-12-23 from the live site's rows; built since with the rail level with the first story and names on the 24-hour line). `/design-refs/wire.png` is an earlier wire. Match them. When in doubt, do less.
 
 This file is the spec. Measurements and tuning values live in the code (component comments and the exported `WORDMARK` / `ACTIVITY` configs); change them there.
 
@@ -20,7 +20,7 @@ This file is the spec. Measurements and tuning values live in the code (componen
 | Route | Purpose |
 |---|---|
 | `/` | A calm landing page on one screen: the wordmark lockup, the board's last 24 hours as a trace and a short log, the latest headline, and the way into the wire. |
-| `/wire` | The all-day screen: the board fills the first screen; one scroll down, the full feed with tabs, vendor filter, search and rail. |
+| `/wire` | The all-day screen: trending, severity and the last 24 hours in a strip, then the feed, newest first and sized by severity, with tabs, vendor filter and search, beside the rail. |
 | `/cves` | Every CVE on the board in one sortable, filterable table, expanding into the same detail as the wire. |
 | `/vendors`, `/vendor/[slug]` | Pick vendors for your stack; everything tagged to one vendor over the last 14 days. |
 | `/item/[id]`, `/cve/[id]` | Permalinks that open the expanded row. |
@@ -32,9 +32,9 @@ This file is the spec. Measurements and tuning values live in the code (componen
 No pricing, login, signup, newsletter, about-us hero, or footer CTA. Ever.
 
 - Every page sets its own meta description and a canonical address without `?stack=`, `?theme=` or any other query, so a shared stack link is not indexed as its own page.
-- Every page has exactly one H1 and the same page header (`PageHeader`): the title, the counts line under it. The wire has the board's header instead (see Board), with its H1 for screen readers.
+- Every page has exactly one H1 and the same page header (`PageHeader`): the title, the counts line under it. The wire has its own header instead (see Wire), with its H1 for screen readers.
 - A page that cannot render (usually the API not answering) shows the same header titled "Feed unreachable" with "Try again" and "Home", never the framework's default screen.
-- Nav, on every page but `/wire` (the board has its own menu, and the condensed bar has these links): the wordmark; `WIRE` (a small outlined button, red outline on `/wire`) and Vendors; on the right `Services` (a status dot only when something is wrong, the detail in an instant tooltip), `CVEs`, the UTC time (not on `/`, which shows its own), "Synced N min ago", and the theme picker (an icon, never a dot).
+- Nav, on every page but `/wire` (its own header has a short menu, and the condensed bar has these links): the wordmark; `WIRE` (a small outlined button, red outline on `/wire`) and Vendors; on the right `Services` (a status dot only when something is wrong, the detail in an instant tooltip), `CVEs`, the UTC time (not on `/`, which shows its own), "Synced N min ago", and the theme picker (an icon, never a dot).
 
 ### Landing (`/`)
 
@@ -66,21 +66,21 @@ Palette. Use CSS variables, never hardcode in components.
 
 Every text color clears 4.5:1 on `--bg` and `--surface` (axe-checked); fade with a color token, never with opacity on text. Red is a signal, not a paint job. If more than ~5% of a screen is red, it is wrong.
 
-Type: Geist Sans for words, Geist Mono for data (CVE IDs, scores, timestamps, vector chips, badges, status line). One scale: 11, 12, 13, 15 and 20px, plus the page title (36px, 28px under 1200px) and the wordmark (nav 16/18px, landing `clamp(40px, 3.2vw, 64px)`). Nothing else, except on the board, which is read from across a room and has its own fluid scale (`web/components/wire/board.module.css`). Headline 15px/500 tracking -0.01em. Meta 12px. Section labels 13px/500 in sans, never mono-caps. Badges and chip labels 11px; scores 15px; metric numbers 20px.
+Type: Geist Sans for words, Geist Mono for data (CVE IDs, scores, timestamps, vector chips, badges, status line). One scale: 11, 12, 13, 15 and 20px, plus the page title (36px, 28px under 1200px) and the wordmark (nav 16/18px, landing `clamp(40px, 3.2vw, 64px)`). Nothing else, except the wire's headlines, sized by severity (14, 15, 18 and 22px, see Feed), its wordmark (26px) and its clock (24px). Headline 15px/500 tracking -0.01em. Meta 12px. Section labels 13px/500 in sans, never mono-caps. Badges and chip labels 11px; scores 15px; metric numbers 20px.
 
 Details: thin dark scrollbars (`--rule` thumb on `--bg`), a red-tinted selection (`--critical` at 32%), antialiased font smoothing.
 
-Layout: no boxes, no cards, no panel borders. Separate regions with background tone and 1px hairlines. 48px page gutter on desktop, 16px on mobile. Wire rows: 15px padding above and below, 56px minimum height, 4px from headline to meta, so the gap between rows is clearly larger than the gap inside one. Radius: 4px on inputs and buttons, 3px on badges, 0 elsewhere.
+Layout: no boxes, no cards, no panel borders. Separate regions with background tone and 1px hairlines. 48px page gutter on desktop, 16px on mobile. Rows: 15px padding above and below, 56px minimum height (the wire's 7 to 9px), 4px from headline to meta, so the gap between rows is clearly larger than the gap inside one. Radius: 4px on inputs and buttons, 3px on badges, 0 elsewhere.
 
 ## Layout
 
 Built for wall displays as much as laptops. Primary targets: 1920x1080 and 2560x1440 landscape; secondary: 1080x1920 and 1440x2560 portrait; plus 390px phones. Wider screens (3440) just work and are not tuned for.
 
-- One container on every page (`page-frame`): nav and content share the same gutters and left edge. From 1600px on a landscape screen it is a centered block as wide as three columns (`--left-rail-w`, `--rail-w`, `--col-gap` and the feed's cap `--feed-max`, 1120px, in `globals.css`) once that is narrower than the screen; extra width goes to equal outer margins. The board uses the full width; the wire below it is two of those columns, feed and rail (`wire-frame`). The feed never grows past `--feed-max`, so short headlines stay near their data columns.
-- The feed column keeps the data columns (CVE ID, score, bar, badge, age, chevron) near the headline; the headline absorbs width. Narrow feeds drop the CVE ID column and split the tabs and filters onto two lines (container queries).
+- One container on every page (`page-frame`): nav and content share the same gutters and left edge. From 1600px on a landscape screen it is a centered block as wide as three columns (`--left-rail-w`, `--rail-w`, `--col-gap` and the feed's cap `--feed-max`, 1120px, in `globals.css`) once that is narrower than the screen; extra width goes to equal outer margins. The wire is its own block (`wire-frame`): a feed of up to 1640px and the rail, 2130px in all. A feed never grows past `--feed-max`, so short headlines stay near their data columns.
+- The feed column keeps the data columns (CVE ID, score, bar, badge, age, chevron) near the headline; the headline absorbs width. Narrow feeds drop the CVE ID column (container query).
 - Loading skeletons (`loading.tsx`) in each page's real shape, and space reserved for anything filled in after mount, so nothing moves when data arrives. CLS under 0.05 at every size. Fill the height with rows, never a fixed count.
 - Sticky header: the nav sticks on every page but `/wire`. There, from 900px, once the tabs reach the top, a condensed bar (compact counts, clock, nav) appears with the tabs, day labels and "N new ↑" stuck under it; under 900px only the day labels and "N new ↑" stick. Nothing sticky shifts layout.
-- Kiosk: key `f` (or `?kiosk=1`) hides nav and rail and scales type about 15%; on `/wire` it shows the board alone, with no menu and nothing to scroll to. `f` again leaves it.
+- Kiosk: key `f` (or `?kiosk=1`) hides nav and rail and scales type about 15%; on `/wire` the header, strip and feed stay. `f` again leaves it.
 - Tap targets: at 390px wide every link, button and input is at least 44x44 (invisible hit areas, `max-md:tap`); nothing changes on desktop.
 - Check new work at 1920x1080 and 2560x1440 first, then 1080x1920, 1440x2560 and 390x844.
 
@@ -99,7 +99,7 @@ Built for wall displays as much as laptops. Primary targets: 1920x1080 and 2560x
 - Only the headline text links to the primary source (new tab, `noopener noreferrer`); a click anywhere else on the row, its open panel included, or Enter/Space when it has focus, toggles it. Links and buttons keep their own behavior, a click that ends a text selection in the row does not toggle (so summaries and CVE IDs can be copied), and Esc closes an open row (`web/lib/toggle.ts`; `/cves` rows too). An open row's header and panel share one band and one hover.
 - Meta line: 12px Geist Mono in `--muted`, one line. Each source name links to that outlet's article (no underline until hover or keyboard focus), one name per outlet (its newest), at most 4 then `+N`; then category, then `KEV` in red if listed, else `EXPLOITED` in red when a headline says zero-day / actively exploited / in the wild and no CVE is known, else `POC` in red when the articles state a public proof of concept (quote-verified, `api/app/facts.py`). Separator `·`.
 - Flag edge: KEV, exploited or Critical rows (not old CVEs) get a 2px `--rail-critical` line down the full row height, in the gutter just left of the icon, so nothing shifts. `--rail-critical` is set per theme.
-- KEV due (feed rows; the board shows the date itself): within 7 days of CISA's due date the marker reads `KEV due in Nd` (all red at 2 days or less, `KEV due today` on the day), and `KEV overdue` for 7 days after it. Days count in UTC. These rows count toward the unseen `!`.
+- KEV due: within 7 days of CISA's due date the marker reads `KEV due in Nd` (all red at 2 days or less, `KEV due today` on the day), and `KEV overdue` for 7 days after it. Days count in UTC. These rows count toward the unseen `!`.
 - Old CVEs: published more than 90 days ago, not in KEV, and no headline about exploitation: the score, bar and badge dim. Such rows are left out of severity totals, pinning and the unseen `!`.
 - Score: Geist Mono 15px/500, `--fg` for 7.0+, `--fg-2` below. Bar: 10 cells, filled = round(CVSS), colored by severity (Critical `--critical`, High `--accent`, Medium #6b6b6b), empty cells `--rule`; unscored rows keep the empty slot so columns align.
 - Badge: CRITICAL white on `--critical`, HIGH `--fg` with an `--accent` outline, MEDIUM `--fg-2` with a #333 outline, BREACH (breach and ransomware) `--muted` with a #262626 outline. Unscored news, advisory and research rows get the empty slot.
@@ -150,28 +150,30 @@ Third-party status from each vendor's official source, polled every 3 minutes (`
 
 ## Wire
 
-### Board
+One page, meant to be left open all day and read from a desk: today's stories newest first, the size of each saying how serious it is. Rules and numbers are in `web/lib/board.ts`, tested in `web/tests/unit/board.test.ts`; layout and clicks in `web/tests/e2e/wire.spec.ts`.
 
-The first screen of `/wire` (`web/components/wire/Board.tsx`, `useBoard.ts`; rules and numbers in `web/lib/board.ts`, tested in `web/tests/unit/board.test.ts`). It has to be complete with nobody touching it and readable from across a room.
+### Header and strip
 
-- It fills one window at any size: sizes are in `--b`, a 192nd of the width or a 108th of the height, whichever is smaller, never so small that text drops under 11px. Portrait screens and windows under 1100px stack its columns. Phones (under 760px) get the header, what is critical, and the trace at fixed sizes, then read on into the feed.
-- Header: wordmark, a slim menu (All stories, CVEs, Trending, Services: jumps down the page that never touch the URL), rows and Criticals since local midnight, and the clock in the viewer's own format with the date and UTC.
-- Critical and exploited: five rows, the first one large with its summary. Critical, KEV or exploited (never an old CVE), one row per CVE with the outlets of all its rows. A row stays 48 hours, or until CISA's date has passed when that is within 7 days. Order: anything new for its first 30 minutes, then rows due within 3 days (soonest first, at most three while others wait), then the newest. "5 of N" when more qualify.
-- The deadline is the date itself ("Due Fri Dec 25"), never a count of days, compared with the viewer's own calendar day: "Due today" on the day, red from 2 days before, "Past due" after.
-- Latest: the newest rows of everything, whatever the feed below is filtered to, as many as fit; older ones step down through the text tokens.
-- Last 24 hours: "Quiet for 6h 24m, checked 12 seconds ago" over a trace, one spike per row, red and named for the rows the board holds. A pulse runs along it once per poll.
-- Bottom lines, quiet: the five most active vendors, vendors with several new KEV entries, the worst service.
-- It reads its own rows every minute (`boardQueries`: `/feed` pinned, KEV and the newest 100), so filters below never change it. A failed read keeps the last rows and says so.
-- Left alone for 5 minutes (no pointer, key, wheel or touch) the page closes open rows, clears the filters and goes back to the board, and the pointer hides (`web/lib/idle.ts`). A link that narrows the feed (`?vendor=`, `?tab=`, `?severity=`, `?q=`) opens at the stories.
-- A row that becomes critical while the page is scrolled down shows as a red strip under the tabs, in place of "N new ↑", until it is clicked or the viewer is back on the board.
+- Header (`WireHead.tsx`, in place of the nav; scrolls away): wordmark, Vendors, CVEs, Services, stories and Criticals since local midnight, and the clock in the viewer's own format with the date.
+- Strip (`TrendStrip`): Trending this week (the five most active vendors), By severity this week (Critical, High, Medium, Low, the 7-day window: `?severity=`; old CVEs excluded so the list matches the count), and the last 24 hours. Vendors and severities are filters: the active one is underlined, again clears it. On phones the vendors scroll sideways at their full width. The 24-hour line sits beside the other two from 1700px, else on a row of its own under them.
+- Last 24 hours (`TraceLine.tsx`): one spike per story. Red: Critical, KEV or exploited (never an old CVE), named by vendor (the row's, else CISA's for its CVE, else the CVE ID, else the outlet) and taller the more stories that vendor has this week; gray and low: everything else. Names sit in three rows and never touch; one with no room is left out. The pointer or keyboard focus shows the story, its CVE and score; a click opens it in the feed, clearing the filters when they hide it. Targets are at least 14px wide (28px on phones); stories closer than that share one. A pulse runs along the line once per poll. "checked 12 seconds ago" says the page is alive, in red when the feed or its sources have stopped.
+- The header and line read their own rows every minute (`BOARD_QUERY`, the newest 100), so filters never change them.
 
-### Below the board
+### Feed
 
-- A strip of filters: Trending this week (the five most active vendors) and By severity this week (Critical, High, Medium, Low, the 7-day window: `?severity=`; old CVEs excluded so the list matches the count). The active one is underlined, again clears it. On phones the vendors scroll sideways at their full width.
-- The feed, then the rail beside it on landscape screens from 1024px (300px, `--rail-w` from 1600px); portrait screens and narrower ones stack the rail below. Tabs and filters share one line from a 1100px feed (1240px with My stack). "Board ↑" goes back up. The condensed bar's 24-hour counts filter with `&window=24h`.
-- The rail is quieter than the feed: `--fg-2` titles, `--muted` items, `--dim-text` numbers. It is sticky under the condensed bar (`web/lib/sticky.ts`) when it fits in the window; a taller one scrolls with the page until its bottom shows, then holds there. In order:
+- Newest first, always. Size carries severity (`rowSize`, `SIZED` in `FeedRow.tsx`): Critical 22px/600, High, KEV and exploited 18px/600, the rest 15px/500, news and research without a CVE one 14px line. An old CVE is never large. A feed under 1100px wide steps them down to 19 and 17px, phones to 17 and 16px.
+- A click anywhere in a row opens its details in place; the headline, outlets and other links go to the article. A row with nothing to open goes to its article.
+- Tabs, vendor and search share one line across the page from 1200px (1340px with My stack). The condensed bar's 24-hour counts filter with `&window=24h`.
+- A row that becomes critical while the page is scrolled down or filtered shows as a red strip under the tabs, in place of "N new ↑", until it is clicked (it opens the row) or the viewer is back at the top.
+- Left alone for 5 minutes (no pointer, key, wheel or touch) the page closes open rows, clears the filters and goes back to the top, and the pointer hides (`web/lib/idle.ts`).
+- A link that narrows the feed (`?vendor=`, `?tab=`, `?severity=`, `?q=`) opens at the stories on a phone, where the header and strip would hide them.
+
+### Rail
+
+- Beside the feed on landscape screens from 1024px (300px, up to 420px: `wire-frame`), level with the first story; portrait screens and narrower ones stack it below. It keeps its place as the feed scrolls (`rail-stick` in `globals.css`); one taller than the window scrolls with the page until its end shows, then holds there.
+- It is quieter than the feed: `--fg-2` titles, `--muted` items, `--dim-text` numbers. In order:
   - Newly exploited CVEs: every CISA catalog entry of the last 7 days (not only the board's) by vendor, highest score first, the first one open. No cap, so it always has as many entries as "N added to KEV this week" (one window, `routers/kev.py kev_since`; tested). A CVE on the board links to its row, any other to NVD; no link may 404.
-  - Services (see Services).
+  - Services (see Services): what is wrong is written out under each impacted one.
   - Elsewhere: the six most recent relevant items with their topic, the week's top topics as subtitle; "+ N more" opens the Elsewhere tab.
 - Footer: "Sources: NVD, CISA KEV, vendor PSIRTs, N feeds. All healthy. Rows update every minute." (or "N failing.", plus "Summaries paused.").
 - Day separators, one per local day of `last_event_at`: "Today", "Yesterday", then "Fri Sep 25", with the date and row count; 28px above, 10px around the label; sticky under the tabs, on a solid `--bg` across the feed and the gutters an open row reaches into, with a 1px `--rule` under it so rows scroll cleanly beneath. Not rows: no dot, not counted by "N new ↑", not `<article>`.
@@ -258,7 +260,7 @@ Generated by `web/scripts/make-og.py` (`npm run og`). The favicon and app icons 
 ## Motion (all respect prefers-reduced-motion)
 
 - Wordmark (`web/components/Wordmark.tsx`, every parameter in `WORDMARK`): "darkwire" with the real Geist i, only its dot in the status color; ".tech" faint, decorative. Live: ".tech" types in on load and again when a poll finds NEW rows (the cursor right after the last typed character, inside the reserved width), then the cursor and dot blink twice in sync and the cursor goes for good. Stale (last sync over 30 min): dimmed red dot, static. Failing: gray dot, static; the nav reads "Feed unreachable · retrying". Reduced motion: static, solid red dot.
-- The board (all in `board.module.css` and `Board.tsx`): held and latest rows slide to their new places and new ones drop in; a new critical's row fills red from the left, holds, and settles in 9s; the trace pulse runs once per poll; the whole board walks 2px over 16 minutes so nothing burns into a wall display. Reduced motion: none of it.
+- The wire's 24-hour line: its pulse runs once per poll (`trace.module.css`). Reduced motion: none.
 - The condensed bar's clock ticks seconds; the landing's date line and the nav's UTC time change each minute.
 - New rows fade in from the top and get a small red dot left of the headline (in the gutter, so nothing shifts): three pulses, then solid, gone at 10 minutes; expanding the row clears it. Rows that arrive while the tab is hidden pulse on return. More than 5 at once: only the top 5 pulse. No dots on first load. Reduced motion: a solid dot.
 - Bar cells fill left to right on first paint and for new rows.
@@ -271,7 +273,7 @@ Generated by `web/scripts/make-og.py` (`npm run og`). The favicon and app icons 
 - `/wire` and `/` poll `GET /feed?since=<newest last_event_at>&changed_since=<previous poll, less 3 min>` every 60s, hidden or not. `/feed`, `/status`, `/services` and `/activity` send `Cache-Control: no-store`. No service worker, no feed data in localStorage.
 - NEW: a row that was not on screen and is newer than everything on screen, or an on-screen row that escalated (became KEV, Critical or EXPLOITED). It goes to the top, counts toward the unseen indicators and gets the new-row dot.
 - Not new: a source added, an age change, a summary filled in, an EPSS change. The row updates in place, silently.
-- Scrolled past the board on `/wire`, new rows are not inserted above the viewer: a `N new ↑` button under the tabs inserts them, as does going back to the board.
+- Scrolled down on `/wire`, new rows are not inserted above the viewer: a `N new ↑` button under the tabs inserts them, as does going back to the top.
 - Home: new rows lead the ticker; a new board event enters the log.
 - Ages update every 60s without a refetch.
 
@@ -285,7 +287,7 @@ Generated by `web/scripts/make-og.py` (`npm run og`). The favicon and app icons 
 - When a poll finds NEW rows while `document.hidden`: the title becomes `(3) darkwire`, or `(3!) darkwire` if any is Critical or KEV, and the favicon's trace turns a brighter red, #ff4d4d (static, never blinking). Both clear when the tab is visible. Nothing stored between visits.
 - Opt-in bell: requests Notification permission only on click, one grouped notification for Critical/KEV additions only; never prompt on load. (Not built yet.)
 - With a stack set, only stack rows count.
-- `/wire?preview=unseen` shows the indicators on demand: 10s after load, two fake rows (one Critical, both titled "Preview: … (not real)") go through the same path as a poll's new rows, on the board too, in that tab only (`web/lib/preview.ts`). Nothing is fetched or stored; the poll ignores them.
+- `/wire?preview=unseen` shows the indicators on demand: 10s after load, two fake rows (one Critical, both titled "Preview: … (not real)") go through the same path as a poll's new rows, on the 24-hour line too, in that tab only (`web/lib/preview.ts`). Nothing is fetched or stored; the poll ignores them.
 
 ## Your stack (no accounts)
 
@@ -305,7 +307,7 @@ Generated by `web/scripts/make-og.py` (`npm run og`). The favicon and app icons 
 
 ## Keyboard
 
-`j` / `k` move, `enter` expand, `o` open primary source, `/` focus search, `f` kiosk (hide nav and rail, bigger type, the board alone on `/wire`; also `?kiosk=1`).
+`j` / `k` move, `enter` expand, `o` open primary source, `/` focus search, `f` kiosk (hide nav and rail, bigger type; also `?kiosk=1`).
 
 ## Banned
 

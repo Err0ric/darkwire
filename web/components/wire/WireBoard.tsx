@@ -9,11 +9,12 @@ import { Input } from "@/components/ui/input"
 import { SiteFooter } from "@/components/SiteFooter"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ThemePicker } from "@/components/ThemePicker"
-import { Board, scrollToSection, SECTIONS } from "@/components/wire/Board"
-import { Elsewhere, KevByVendor, SourcesLine, TrendStrip } from "@/components/wire/Rail"
+import { Elsewhere, KevByVendor, openRow, SourcesLine, TrendStrip } from "@/components/wire/Rail"
 import { ElsewhereList } from "@/components/wire/ElsewhereList"
 import { Services } from "@/components/wire/Services"
+import { TraceLine } from "@/components/wire/TraceLine"
 import { useBoard } from "@/components/wire/useBoard"
+import { WireHead } from "@/components/wire/WireHead"
 import { CompactClock } from "@/components/wire/CompactClock"
 import { NEW_ROWS_EVENT } from "@/components/Wordmark"
 import {
@@ -30,7 +31,6 @@ import { useIdle } from "@/lib/idle"
 import { CONDENSED_SLOT } from "@/components/nav"
 import { isPreviewRow, PREVIEW_DELAY_MS, PREVIEW_PARAM, previewRows } from "@/lib/preview"
 import { useLiveServices } from "@/lib/services-live"
-import { useStickyTop } from "@/lib/sticky"
 import { usePrefs } from "@/lib/prefs"
 import { isImportant } from "@/lib/kev"
 import { apply as applyDiff, changedSince, cursorOf, diff, LIVE_POLL_MS } from "@/lib/live"
@@ -39,9 +39,11 @@ import { useUnseen } from "@/lib/unseen"
 import { feedQuery, isFiltered, NO_FILTERS, stackCriticalQuery, TABS, type Filters, type WireData, type WireTab } from "@/lib/wire"
 
 const PAGE = 50
+// Enough for every story of the 24-hour line.
+const DEEP_PAGE = 100
 // Rows: every 60s (lib/live.ts). The slower rail sections: every 15 minutes.
 const RAIL_POLL_MS = 15 * 60 * 1000
-// Left alone this long, the page goes back to the board (a wall display someone scrolled).
+// Left alone this long, the page goes back to the top, unfiltered (a wall display someone scrolled).
 const IDLE_MS = 5 * 60 * 1000
 // The API reads status pages every 3 minutes.
 const SEARCH_DEBOUNCE_MS = 250
@@ -61,12 +63,20 @@ function syncUrl(f: Filters) {
 
 const noSubscribe = () => () => {}
 
-/** Whether the feed under the board has reached the window: new rows then wait behind the "N new ↑"
- * button instead of shifting what is being read. */
-const readingFeed = () => window.scrollY > window.innerHeight / 2
+/** Whether the page is scrolled into the feed: new rows then wait behind the "N new ↑" button instead
+ * of shifting what is being read. */
+const SCROLLED_PX = 160
+const readingFeed = () => window.scrollY > SCROLLED_PX
 
-/** The wire: the board on the first screen (Board.tsx), and one scroll down everything else, the
- * trending and severity strip, the full feed with its tabs and filters, and the rail. */
+const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches
+const toTop = () => window.scrollTo({ top: 0, behavior: calm() ? "auto" : "smooth" })
+
+/** The feed's anchor: a link that narrows the feed opens here on a phone. */
+const STORIES = "stories"
+
+/** The wire: its header, the strip (trending, severity, the last 24 hours), then the feed with its
+ * tabs and filters, newest first and sized by severity, beside the rail (exploited CVEs, services,
+ * Elsewhere). */
 export function WireBoard({ initial }: { initial: WireData }) {
   const [filters, setFilters] = useState(initial.filters)
   const [query, setQuery] = useState(initial.filters.q)
@@ -91,20 +101,24 @@ export function WireBoard({ initial }: { initial: WireData }) {
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null)
   const addUnseen = useUnseen()
   const { dots, add: addDots, clear: clearDot } = useDots()
-  // The rail sticks while the feed scrolls (lib/sticky.ts): 24px under the condensed bar when it
-  // fits in the window; a taller one scrolls with the page until its bottom shows, then holds
-  // there. Stacked below the feed it is not sticky, so its computed top does nothing.
+  // The rail keeps its place as the feed scrolls (`rail-stick` in globals.css), which needs its height.
   const rail = useRef<HTMLElement>(null)
-  useStickyTop(rail, 24, "--bar-h")
-
-  // The board reads its own rows, whatever the feed below is filtered to. One that has just become
-  // critical while the page is scrolled down shows as a red strip until it is clicked or the
-  // viewer is back on the board.
-  const [alert, setAlert] = useState<FeedItem | null>(null)
-  const onHeld = useCallback((rows: FeedItem[]) => {
-    if (readingFeed()) setAlert(rows[0])
+  useEffect(() => {
+    const el = rail.current
+    if (!el) return
+    const size = new ResizeObserver(() => el.style.setProperty("--rail-h", `${el.offsetHeight}px`))
+    size.observe(el)
+    return () => size.disconnect()
   }, [])
-  const board = useBoard(initial.board, onHeld)
+
+  // The header and the 24-hour line read their own rows, whatever the feed is filtered to. Something
+  // critical that comes in while the page is scrolled down or filtered shows as a red strip until it
+  // is clicked or the viewer is back at the top.
+  const [alert, setAlert] = useState<FeedItem | null>(null)
+  const onCritical = useCallback((item: FeedItem) => {
+    if (readingFeed() || isFiltered(filtersRef.current)) setAlert(item)
+  }, [])
+  const board = useBoard(initial.board, onCritical)
   const showPreview = board.show
 
   // The condensed bar (in the nav) shows once the tabs row reaches it: a marker right above the
@@ -153,13 +167,13 @@ export function WireBoard({ initial }: { initial: WireData }) {
     itemsRef.current = items
   }, [items])
 
-  const load = useCallback(async (f: Filters) => {
+  const load = useCallback(async (f: Filters, limit = PAGE) => {
     const id = ++request.current
     setLoading(true)
     try {
       const page = await getFeed({
         ...feedQuery(f, stackRef.current),
-        limit: PAGE,
+        limit,
       })
       if (id !== request.current) return
       setItems(page.items)
@@ -177,12 +191,12 @@ export function WireBoard({ initial }: { initial: WireData }) {
   }, [])
 
   const apply = useCallback(
-    (next: Partial<Filters>) => {
+    (next: Partial<Filters>, limit?: number) => {
       const f = { ...filtersRef.current, ...next }
       filtersRef.current = f
       setFilters(f)
       syncUrl(f)
-      void load(f)
+      void load(f, limit)
     },
     [load],
   )
@@ -327,11 +341,33 @@ export function WireBoard({ initial }: { initial: WireData }) {
     return () => clearTimeout(timer)
   }, [takeFresh, showPreview])
 
-  // Back on the board: queued rows go in directly.
+  // Open a story of the 24-hour line, or the red strip's, where it stands in the feed. One waiting
+  // behind "N new ↑" goes in first; one the filters hide, or further down than the rows loaded, needs
+  // the whole feed; failing that, its own page.
+  const wanted = useRef<FeedItem | null>(null)
+  const openStory = useCallback(
+    (item: FeedItem) => {
+      if (openRow(item.id)) return
+      wanted.current = item
+      if (filtersRef.current.tab !== "elsewhere" && pendingRef.current.some((i) => i.id === item.id)) return flush()
+      if (debounce.current) clearTimeout(debounce.current)
+      setQuery("")
+      apply(NO_FILTERS, DEEP_PAGE)
+    },
+    [apply, flush],
+  )
+  useEffect(() => {
+    const item = wanted.current
+    if (!item || loading) return
+    wanted.current = null
+    if (!openRow(item.id) && !isPreviewRow(item)) window.location.assign(`/item/${item.id}`)
+  }, [items, loading])
+
+  // Back at the top: queued rows go in directly.
   useEffect(() => {
     const onScroll = () => {
       if (readingFeed()) return
-      setAlert(null)
+      if (!isFiltered(filtersRef.current)) setAlert(null)
       if (pendingRef.current.length) flush()
     }
     window.addEventListener("scroll", onScroll, { passive: true })
@@ -339,7 +375,7 @@ export function WireBoard({ initial }: { initial: WireData }) {
   }, [flush])
 
   // Nobody has touched the page for a while: close open rows, clear the filters and go back to the
-  // board, so a wall display someone scrolled is a wall display again.
+  // top, so a wall display someone scrolled is a wall display again.
   const [epoch, setEpoch] = useState(0)
   const goHome = useCallback(() => {
     const open = document.querySelector('article [aria-expanded="true"]')
@@ -351,14 +387,18 @@ export function WireBoard({ initial }: { initial: WireData }) {
     setEpoch((n) => n + 1)
     setQuery("")
     if (isFiltered(filtersRef.current)) apply(NO_FILTERS)
-    scrollToSection(null)
+    setAlert(null)
+    toTop()
   }, [apply])
   useIdle(IDLE_MS, goHome)
 
-  // A link that narrows the feed (a vendor, My stack, a severity) opens at the stories.
+  // A link that narrows the feed (a vendor, My stack, a severity) opens at the stories where the
+  // header and strip would push them out of sight (phones).
   const opensFiltered = useRef(isFiltered(initial.filters))
   useEffect(() => {
-    if (opensFiltered.current && window.scrollY < 8) document.getElementById(SECTIONS.stories)?.scrollIntoView()
+    const stories = document.getElementById(STORIES)
+    if (!opensFiltered.current || !stories || window.scrollY > 8) return
+    if (stories.getBoundingClientRect().top > window.innerHeight * 0.4) stories.scrollIntoView()
   }, [])
 
   // Elsewhere: polled every minute like the feed. Items not seen before get the new-row dot
@@ -405,166 +445,161 @@ export function WireBoard({ initial }: { initial: WireData }) {
 
   return (
     <main className="flex-1 [--nav-h:0px]">
-      <Board board={board} status={status} vendors={active} kev={kev} services={services} />
+      {/* The header and strip, then the tabs across the whole frame, then the feed. Under 1024px, or on
+          any portrait screen, the rail stacks under the feed; landscape from 1024px (wire2) it stands
+          beside it, level with the first story, and keeps its place as the feed scrolls. */}
+      <div className="wire-frame page-frame pb-24">
+        <WireHead board={board} status={status} />
+        <TrendStrip
+          active={active}
+          vendor={filters.vendor}
+          onVendor={(slug) => apply({ vendor: filters.vendor === slug ? "" : slug })}
+          status={status}
+          severity={railSeverity}
+          onSeverity={onRailSeverity}
+          query={prefs.query()}
+        >
+          <TraceLine board={board} status={status} vendors={vendors} kev={kev} onOpen={openStory} />
+        </TrendStrip>
+        {slot &&
+          counts &&
+          createPortal(
+            <>
+              <p className="flex min-w-0 items-baseline overflow-hidden text-[13px] leading-5 whitespace-nowrap text-muted">
+                <Count
+                  n={counts.critical_24h}
+                  active={filters.severity === "critical" && filters.window === "24h"}
+                  onClick={() => apply(toggle24h("critical"))}
+                >
+                  crit
+                </Count>
+                <Count
+                  n={counts.high_24h}
+                  sep="slash"
+                  active={filters.severity === "high" && filters.window === "24h"}
+                  onClick={() => apply(toggle24h("high"))}
+                >
+                  high
+                </Count>
+                <Count n={counts.articles_24h} sep="slash">
+                  articles
+                </Count>
+                <Count n={counts.kev_added_7d} sep="dot">
+                  KEV
+                </Count>
+              </p>
+              <CompactClock />
+            </>,
+            slot,
+          )}
+        {stack.length > 0 && stackCritical === 0 && (
+          <p className="mt-8 text-[13px] leading-5 text-muted">Nothing critical in your stack today.</p>
+        )}
 
-      {/* Below the board. Under 1024px, or any portrait screen: the feed, then the rail stacked under
-          it. Landscape from 1024px (wire2): the feed, capped at --feed-max, and a sticky rail; the
-          block is centered (wire-frame). Kiosk shows the board only. */}
-      <div data-chrome className="wire-frame page-frame pb-24">
-        <div id={SECTIONS.trending} className="border-t border-rule">
-          <TrendStrip
-            active={active}
-            vendor={filters.vendor}
-            onVendor={(slug) => apply({ vendor: filters.vendor === slug ? "" : slug })}
-            status={status}
-            severity={railSeverity}
-            onSeverity={onRailSeverity}
-            query={prefs.query()}
-          />
-        </div>
-        <div className="wire2:flex wire2:items-start wire2:gap-(--col-gap)">
-          <div className="@container min-w-0 max-w-(--feed-max) flex-1">
-            {slot &&
-              counts &&
-              createPortal(
-                <>
-                  <p className="flex min-w-0 items-baseline overflow-hidden text-[13px] leading-5 whitespace-nowrap text-muted">
-                    <Count
-                      n={counts.critical_24h}
-                      active={filters.severity === "critical" && filters.window === "24h"}
-                      onClick={() => apply(toggle24h("critical"))}
-                    >
-                      crit
-                    </Count>
-                    <Count
-                      n={counts.high_24h}
-                      sep="slash"
-                      active={filters.severity === "high" && filters.window === "24h"}
-                      onClick={() => apply(toggle24h("high"))}
-                    >
-                      high
-                    </Count>
-                    <Count n={counts.articles_24h} sep="slash">
-                      articles
-                    </Count>
-                    <Count n={counts.kev_added_7d} sep="dot">
-                      KEV
-                    </Count>
-                  </p>
-                  <CompactClock />
-                </>,
-                slot,
-              )}
-            {stack.length > 0 && stackCritical === 0 && (
-              <p className="mt-8 text-[13px] leading-5 text-muted">Nothing critical in your stack today.</p>
-            )}
-
-            {/* Tabs and filters share a line only when the feed column is wide enough for both;
-                My stack adds a tab, so the split moves out. */}
-            <div ref={stuckMarker} id={SECTIONS.stories} className="mt-8 min-[900px]:scroll-mt-[calc(var(--bar-h)-1px)]" />
-            {/* From 900px the tabs row sticks under the condensed bar; phones keep the space. */}
-            <div
-              ref={tabsRow}
-              className={cn(
-                "z-[6] flex flex-col-reverse border-b border-rule bg-bg min-[900px]:sticky min-[900px]:top-(--bar-h)",
-                stack.length
-                  ? "@min-[1240px]:flex-row @min-[1240px]:items-end @min-[1240px]:justify-between"
-                  : "@min-[1100px]:flex-row @min-[1100px]:items-end @min-[1100px]:justify-between",
-              )}
-            >
-              <nav aria-label="Categories" className="-mb-px flex gap-6 overflow-x-auto [scrollbar-width:none]">
-                {tabs.map(([tab, label]) => (
-                  <button
-                    key={tab}
-                    type="button"
-                    onClick={() => apply({ tab })}
-                    aria-pressed={filters.tab === tab}
-                    className={cn(
-                      "max-md:tap",
-                      "relative shrink-0 pb-[18px] text-[15px] leading-5 whitespace-nowrap outline-none focus-visible:text-fg",
-                      filters.tab === tab ? "text-fg" : "text-muted hover:text-fg-2",
-                    )}
-                  >
-                    {label}
-                    {filters.tab === tab && <span aria-hidden className="absolute inset-x-0 bottom-[6px] h-px bg-fg" />}
-                  </button>
-                ))}
-              </nav>
-              <div
+        {/* Tabs and filters share a line only when the window is wide enough for both; My stack adds a
+            tab, so the split moves out. */}
+        <div ref={stuckMarker} id={STORIES} className="mt-5 min-[900px]:scroll-mt-[calc(var(--bar-h)-1px)]" />
+        {/* From 900px the tabs row sticks under the condensed bar; phones keep the space. */}
+        <div
+          ref={tabsRow}
+          className={cn(
+            "z-[6] flex flex-col-reverse border-b border-rule bg-bg min-[900px]:sticky min-[900px]:top-(--bar-h)",
+            stack.length
+              ? "min-[1340px]:flex-row min-[1340px]:items-end min-[1340px]:justify-between"
+              : "min-[1200px]:flex-row min-[1200px]:items-end min-[1200px]:justify-between",
+          )}
+        >
+          <nav aria-label="Categories" className="-mb-px flex gap-6 overflow-x-auto [scrollbar-width:none]">
+            {tabs.map(([tab, label]) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => apply({ tab })}
+                aria-pressed={filters.tab === tab}
                 className={cn(
-                  "mb-4 flex items-center gap-5",
-                  stack.length
-                    ? "@min-[1240px]:mb-[10px] @min-[1240px]:shrink-0"
-                    : "@min-[1100px]:mb-[10px] @min-[1100px]:shrink-0",
+                  "max-md:tap",
+                  "relative shrink-0 pb-[18px] text-[15px] leading-5 whitespace-nowrap outline-none focus-visible:text-fg",
+                  filters.tab === tab ? "text-fg" : "text-muted hover:text-fg-2",
                 )}
               >
-                <Select
-                  value={filters.vendor || ALL_VENDORS}
-                  onValueChange={(v) => apply({ vendor: v === ALL_VENDORS ? "" : v })}
-                >
-                  <SelectTrigger aria-label="Vendor" className="h-[30px] px-0 text-[15px] max-md:tap">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="max-h-80">
-                    <SelectItem value={ALL_VENDORS}>All vendors</SelectItem>
-                    {byName.map((v) => (
-                      <SelectItem key={v.slug} value={v.slug}>
-                        {v.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Input
-                  type="search"
-                  value={query}
-                  onChange={(e) => onSearch(e.target.value)}
-                  onKeyDown={(e) => e.key === "Escape" && onSearch("")}
-                  placeholder="Search or CVE ID"
-                  aria-label="Search headlines or CVE IDs"
-                  className={cn(
-                    "h-[30px] min-w-0 flex-1 max-md:h-11",
-                    stack.length
-                      ? "@min-[1240px]:w-[180px] @min-[1240px]:flex-none"
-                      : "@min-[1100px]:w-[180px] @min-[1100px]:flex-none",
-                  )}
-                />
-                <button
-                  type="button"
-                  onClick={() => scrollToSection(null)}
-                  className="max-md:tap shrink-0 text-[13px] leading-5 text-muted outline-none hover:text-fg-2 focus-visible:text-fg"
-                >
-                  Board ↑
-                </button>
-              </div>
-            </div>
-
-            {(alert || pending.length > 0) && (
-              // Pinned under the tabs while scrolled; nothing above the viewer moves until asked. A new
-              // critical takes the place of the count.
-              <div role="status" className="sticky top-[calc(var(--nav-h)+4px)] z-10 flex h-0 justify-center min-[900px]:top-[calc(var(--bar-h)+var(--tabs-h)+4px)]">
-                {alert ? (
-                  <button
-                    type="button"
-                    onClick={() => scrollToSection(null)}
-                    className="max-md:tap mt-2 h-9 max-w-full min-w-0 truncate rounded-control bg-critical px-4 text-[13px] font-medium text-on-critical outline-none hover:underline"
-                  >
-                    New critical: {alert.headline} ↑
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      document.getElementById(SECTIONS.stories)?.scrollIntoView()
-                      flush()
-                    }}
-                    className="max-md:tap mt-2 h-7 rounded-control border border-rule bg-bg px-3 font-mono text-xs text-fg-2 outline-none hover:text-fg focus-visible:text-fg"
-                  >
-                    {pending.length} new ↑
-                  </button>
-                )}
-              </div>
+                {label}
+                {filters.tab === tab && <span aria-hidden className="absolute inset-x-0 bottom-[6px] h-px bg-fg" />}
+              </button>
+            ))}
+          </nav>
+          <div
+            className={cn(
+              "mb-4 flex items-center gap-5",
+              stack.length
+                ? "min-[1340px]:mb-[10px] min-[1340px]:shrink-0"
+                : "min-[1200px]:mb-[10px] min-[1200px]:shrink-0",
             )}
+          >
+            <Select
+              value={filters.vendor || ALL_VENDORS}
+              onValueChange={(v) => apply({ vendor: v === ALL_VENDORS ? "" : v })}
+            >
+              <SelectTrigger aria-label="Vendor" className="h-[30px] px-0 text-[15px] max-md:tap">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="max-h-80">
+                <SelectItem value={ALL_VENDORS}>All vendors</SelectItem>
+                {byName.map((v) => (
+                  <SelectItem key={v.slug} value={v.slug}>
+                    {v.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Input
+              type="search"
+              value={query}
+              onChange={(e) => onSearch(e.target.value)}
+              onKeyDown={(e) => e.key === "Escape" && onSearch("")}
+              placeholder="Search or CVE ID"
+              aria-label="Search headlines or CVE IDs"
+              className={cn(
+                "h-[30px] min-w-0 flex-1 max-md:h-11",
+                stack.length
+                  ? "min-[1340px]:w-[180px] min-[1340px]:flex-none"
+                  : "min-[1200px]:w-[180px] min-[1200px]:flex-none",
+              )}
+            />
+          </div>
+        </div>
 
+        {(alert || pending.length > 0) && (
+          // Pinned under the tabs while scrolled; nothing above the viewer moves until asked. A new
+          // critical takes the place of the count.
+          <div role="status" className="sticky top-[calc(var(--nav-h)+4px)] z-10 flex h-0 justify-center min-[900px]:top-[calc(var(--bar-h)+var(--tabs-h)+4px)]">
+            {alert ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setAlert(null)
+                  openStory(alert)
+                }}
+                className="max-md:tap mt-2 h-9 max-w-full min-w-0 truncate rounded-control bg-critical px-4 text-[13px] font-medium text-on-critical outline-none hover:underline"
+              >
+                New critical: {alert.headline}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  document.getElementById(STORIES)?.scrollIntoView()
+                  flush()
+                }}
+                className="max-md:tap mt-2 h-7 rounded-control border border-rule bg-bg px-3 font-mono text-xs text-fg-2 outline-none hover:text-fg focus-visible:text-fg"
+              >
+                {pending.length} new ↑
+              </button>
+            )}
+          </div>
+        )}
+
+        <div className="wire2:flex wire2:items-start wire2:gap-(--col-gap)">
+          <div className="@container min-w-0 max-w-(--feed-max) flex-1">
             {filters.tab === "elsewhere" ? (
               <ElsewhereList items={elsewhere} dots={elseDots} onSeen={clearElseDot} />
             ) : (
@@ -580,6 +615,8 @@ export function WireBoard({ initial }: { initial: WireData }) {
                         aria-label={g.name || undefined}
                         className={cn("[&>article:last-child]:border-b-0", gi > 0 && "mt-7")}
                       >
+                        {/* Its room before the viewer's day is known, so nothing moves when it comes. */}
+                        {now === null && <div className="h-[42px]" />}
                         {g.name && (
                           <div
                             role="separator"
@@ -608,6 +645,7 @@ export function WireBoard({ initial }: { initial: WireData }) {
                             fresh={fresh.has(item.id)}
                             dot={dots.get(item.id)}
                             onSeen={() => clearDot(item.id)}
+                            sized
                             clockAge={!g.today}
                             inStack={filters.tab !== "stack" && !!item.vendor && stack.includes(item.vendor.slug)}
                           />
@@ -645,29 +683,26 @@ export function WireBoard({ initial }: { initial: WireData }) {
 
           <aside
             aria-label="Context"
+            data-chrome
             ref={rail}
-            className="mt-16 text-[13px] wire2:sticky wire2:mt-8 wire2:w-(--rail-w) wire2:shrink-0"
+            className="@container mt-16 text-[13px] rail-stick wire2:mt-[42px] wire2:w-(--rail-w) wire2:shrink-0"
           >
-            <div className="flex max-w-[640px] flex-col gap-10 wire2:max-w-none">
-              <div id={SECTIONS.cves} className="scroll-mt-[calc(var(--bar-h)+24px)]">
-                <KevByVendor kev={kev} query={prefs.query()} />
-              </div>
-              <div id={SECTIONS.services} className="scroll-mt-[calc(var(--bar-h)+24px)]">
-                <Services data={services} />
-              </div>
+            <div className="flex max-w-[640px] flex-col gap-7 wire2:max-w-none wire2:pt-3">
+              <KevByVendor kev={kev} query={prefs.query()} />
+              <Services data={services} />
               <Elsewhere
                 elsewhere={elsewhere}
                 dots={elseDots}
                 onSeen={clearElseDot}
                 onMore={() => {
                   apply({ tab: "elsewhere" })
-                  document.getElementById(SECTIONS.stories)?.scrollIntoView()
+                  document.getElementById(STORIES)?.scrollIntoView()
                 }}
               />
             </div>
           </aside>
         </div>
-        <div className="mt-16 flex items-baseline gap-6">
+        <div data-chrome className="mt-16 flex items-baseline gap-6">
           <SiteFooter className="min-w-0 flex-1">
             <SourcesLine status={status} />
           </SiteFooter>

@@ -60,11 +60,11 @@ export function Elsewhere({
   const top = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 3).map(([t]) => t)
   return (
     <Section title="Elsewhere" aside={top.length ? top.join(" · ") : undefined}>
-      <ul className="mt-3">
+      <ul className="mt-1.5">
         {shown.map((e) => {
           const dot = dots?.get(e.id)
           return (
-            <li key={e.id} className="relative -mx-2 mb-1.5 px-2 py-1 hover:bg-surface">
+            <li key={e.id} className="relative -mx-2 px-2 py-1.5 hover:bg-surface">
               {dot && <NewDot state={dot} className="top-[12px] -left-[7px]" />}
               <a
                 href={e.url}
@@ -74,7 +74,7 @@ export function Elsewhere({
               >
                 {e.headline}
               </a>
-              <p className="mt-1 text-[11px] leading-4 text-dim-text min-[2200px]:text-[12px]">
+              <p className="text-[11px] leading-4 text-dim-text min-[2200px]:text-[12px]">
                 {e.source}
                 {e.published_at && now !== null && <> · {age(e.published_at, now)}</>}
                 {e.topic && <span className="font-mono text-[11px]"> · {e.topic}</span>}
@@ -99,8 +99,8 @@ export function Elsewhere({
   )
 }
 
-/** The strip above the feed: the week's most active vendors and its severities, each a filter for
- * the feed below (the active one is underlined; again clears it). A bar under each is scaled to
+/** The strip above the feed: the week's most active vendors, its severities and (`children`) the last
+ * 24 hours. Vendors and severities filter the feed below (the active one is underlined; again clears it). A bar under each is scaled to
  * the largest of its group. */
 export function TrendStrip({
   active,
@@ -110,6 +110,7 @@ export function TrendStrip({
   severity,
   onSeverity,
   query = "",
+  children,
 }: {
   active: VendorOut[]
   vendor: string
@@ -119,6 +120,8 @@ export function TrendStrip({
   severity: Severity | ""
   onSeverity: (s: Severity) => void
   query?: string
+  /** The 24-hour line: beside the two on a wide window, else a row of its own under them. */
+  children?: ReactNode
 }) {
   const counts = status?.counts
   const week: [Severity, string, number, string][] = counts
@@ -132,7 +135,7 @@ export function TrendStrip({
   const top = Math.max(1, ...active.map((v) => v.items_7d))
   const peak = Math.max(1, ...week.map(([, , n]) => n))
   return (
-    <div className="grid grid-cols-1 gap-x-16 gap-y-8 pt-8 md:pt-10 min-[1200px]:grid-cols-[5fr_4fr]">
+    <div className="grid grid-cols-1 items-end gap-x-12 gap-y-5 pt-6 min-[1200px]:grid-cols-[5fr_4fr] min-[1700px]:grid-cols-[10fr_7fr_8fr] min-[1700px]:gap-x-16">
       <section aria-labelledby="trending-title">
         <StripTitle id="trending-title" title="Trending this week">
           <Link href={`/vendors${query}`} className="max-md:tap text-[13px] text-muted outline-none hover:text-fg-2 focus-visible:text-fg-2">
@@ -180,6 +183,7 @@ export function TrendStrip({
           </ul>
         </section>
       )}
+      <div className="min-w-0 min-[1200px]:col-span-2 min-[1700px]:col-span-1 min-[1700px]:col-start-3">{children}</div>
     </div>
   )
 }
@@ -236,13 +240,14 @@ function StripButton({
   )
 }
 
-/** Scroll to a row on the current wire view and expand it. False when it is not on screen. */
-function openRow(itemId: number): boolean {
+/** Scroll to a row on the current wire view, expand it and put the focus on it. False when the row
+ * is not on this view. */
+export function openRow(itemId: number): boolean {
   const row = document.getElementById(`row-${itemId}`)
   if (!row) return false
-  row.scrollIntoView({ block: "center" })
-  const toggle = row.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')
-  toggle?.click()
+  row.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')?.click()
+  row.querySelector<HTMLElement>('[role="group"], a')?.focus({ preventScroll: true })
+  row.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })
   return true
 }
 
@@ -283,7 +288,7 @@ export function KevByVendor({ kev, query = "" }: { kev: KevRow[]; query?: string
       <div className="mt-1.5">
         {groups.map((g, i) => (
           <details key={g.vendor} open={i === 0} className="group border-b border-rule">
-            <summary className="flex min-h-9 cursor-pointer list-none items-center gap-3 outline-none hover:bg-surface max-md:min-h-11 [&::-webkit-details-marker]:hidden">
+            <summary className="flex min-h-8 cursor-pointer list-none items-center gap-3 outline-none hover:bg-surface max-md:min-h-11 [&::-webkit-details-marker]:hidden">
               <ChevronRight aria-hidden className="size-3 shrink-0 text-chevron group-open:rotate-90" strokeWidth={2} />
               <span className="min-w-0 flex-1 truncate text-fg-2">{g.vendor}</span>
               <span className="shrink-0 text-dim-text">

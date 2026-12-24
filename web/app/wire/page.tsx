@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import { connection } from "next/server"
 
 import { WireBoard } from "@/components/wire/WireBoard"
-import { boardQueries, feedQuery, parseSeverity, stackCriticalQuery, TABS, type BoardData, type Filters, type WireData, type WireTab } from "@/lib/wire"
+import { BOARD_QUERY, feedQuery, parseSeverity, stackCriticalQuery, TABS, type BoardData, type Filters, type WireData, type WireTab } from "@/lib/wire"
 import { parseStack } from "@/lib/stack"
 import { getElsewhere, getFeed, getKev, getServices, getStatus, getVendors } from "@/lib/api"
 
@@ -14,13 +14,12 @@ export const metadata: Metadata = {
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? ""
 
-const NO_BOARD: BoardData = { at: 0, pinned: [], kev: [], latest: [] }
+const NO_BOARD: BoardData = { at: 0, latest: [] }
 
-/** The board's rows as of now; one that fails is empty and the page's first poll fills it. */
+/** The newest rows as of now; when they fail, the page's first poll fills them. */
 async function loadBoard(): Promise<BoardData> {
-  const answers = await Promise.allSettled(boardQueries().map((q) => getFeed(q)))
-  const [pinned, kev, latest] = answers.map((a) => (a.status === "fulfilled" ? a.value.items : []))
-  return { at: Date.now(), pinned, kev, latest }
+  const { items } = await getFeed(BOARD_QUERY)
+  return { at: Date.now(), latest: items }
 }
 
 export default async function Wire({ searchParams }: PageProps<"/wire">) {

@@ -280,8 +280,8 @@ html[data-theme="high-contrast"] {
 
 /* One frame for the nav and every page: 16px gutters, 48px from 768px. From 1600px wide it is a
    centered block as wide as three columns (--left-rail-w | gap | --feed-max | gap | --rail-w), with
-   extra width going to equal outer margins. The wire below the board has two of them (wire-frame):
-   the feed, capped at --feed-max so short headlines stay near their data columns, and the rail. */
+   extra width going to equal outer margins. The wire is its own block (wire-frame): a wider feed and
+   the rail, 2130px in all. */
 :root {
   --left-rail-w: clamp(260px, 14vw, 300px);
   --rail-w: clamp(300px, 17.5vw, 380px);
@@ -303,7 +303,21 @@ html[data-theme="high-contrast"] {
 }
 
 @utility wire-frame {
+  --feed-max: 1640px;
+  --rail-w: clamp(300px, 17vw, 420px);
+  --col-gap: clamp(36px, 2.8vw, 70px);
   --block-w: calc(var(--feed-max) + var(--col-gap) + var(--rail-w));
+}
+
+/* The wire's rail beside the feed (landscape from 1024px): it holds the place it starts in, level with
+   the first story, under the condensed bar, the tabs and the day label (42px). One taller than what
+   is left of the window scrolls with the page until its end shows, then holds there. WireBoard
+   measures --tabs-h and --rail-h. */
+@utility rail-stick {
+  @media (min-width: 1024px) and (orientation: landscape) {
+    position: sticky;
+    top: min(var(--bar-h) + var(--tabs-h, 49px) + 42px, 100vh - var(--rail-h, 0px) - 24px);
+  }
 }
 
 /* Tap targets: an invisible ::before at least 44x44, centered on the element, so small links and
@@ -360,7 +374,7 @@ html[data-kiosk] [data-chrome] {
   display: none !important;
 }
 
-/* Nobody has touched the wire for a while (WireBoard): no pointer over the board. */
+/* Nobody has touched the wire for a while (WireBoard): no pointer over it. */
 html[data-idle] {
   cursor: none;
 }

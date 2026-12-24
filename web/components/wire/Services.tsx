@@ -10,8 +10,9 @@ import { usePrefs } from "@/lib/prefs"
 import { age, useNow } from "@/lib/time"
 
 /** The rail's Services block, every tracked service, compact. Impacted services first (major,
- * then degraded), one line each: dot, name, state, age; the incident title in an instant
- * tooltip. Then every other service in a 2-column grid: a small dim dot and the name. Services
+ * then degraded), one line each: dot, name, state, age; what is wrong on a line of its
+ * own, with the full incident title in an instant tooltip. Then every other service in a grid of two
+ * columns, three in a rail wide enough: a small dim dot and the name. Services
  * the viewer picked (?services= or remembered) lead the grid in --fg-2, above a thin rule. Each
  * name opens that service on /services, expanded. `compact`: only the impacted lines (or one
  * "all operational" line), for the top of the feed under 1024px. `part` splits the block for the
@@ -88,11 +89,11 @@ export function Services({
         {allLink}
       </div>
       {part === "all" && lines}
-      <ul className="mt-3 grid grid-cols-2 gap-x-4 text-[12px] leading-[18px]">
+      <ul className="mt-3 grid grid-cols-2 gap-x-4 text-[12px] leading-[18px] @min-[360px]:grid-cols-3">
         {mine.map((s) => (
           <GridItem key={s.slug} s={s} href={open(s.slug)} picked />
         ))}
-        {mine.length > 0 && others.length > 0 && <li aria-hidden className="col-span-2 my-1.5 h-px bg-rule" />}
+        {mine.length > 0 && others.length > 0 && <li aria-hidden className="col-span-full my-1.5 h-px bg-rule" />}
         {others.map((s) => (
           <GridItem key={s.slug} s={s} href={open(s.slug)} />
         ))}
@@ -111,14 +112,17 @@ function ImpactedLine({ s, href, now }: { s: ServiceOut; href: string; now: numb
           <Link
             href={href}
             {...props}
-            className="max-md:tap flex w-full min-w-0 items-center gap-2 text-[13px] leading-5 outline-none hover:bg-surface focus-visible:bg-surface"
+            className="max-md:tap block w-full min-w-0 text-[13px] leading-5 outline-none hover:bg-surface focus-visible:bg-surface"
           >
-            <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", major ? "bg-critical" : "bg-degraded")} />
-            <span className="min-w-0 truncate text-fg-2">{s.name}</span>
-            <span className={cn("shrink-0", major ? "text-critical-text" : "text-degraded")}>{word}</span>
-            <span className="ml-auto shrink-0 pl-2 font-mono text-[12px] text-dim-text">
-              {now !== null && s.incident?.started_at ? age(s.incident.started_at, now) : ""}
+            <span className="flex items-center gap-2">
+              <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", major ? "bg-critical" : "bg-degraded")} />
+              <span className="min-w-0 truncate text-fg-2">{s.name}</span>
+              <span className={cn("shrink-0", major ? "text-critical-text" : "text-degraded")}>{word}</span>
+              <span className="ml-auto shrink-0 pl-2 font-mono text-[12px] text-dim-text">
+                {now !== null && s.incident?.started_at ? age(s.incident.started_at, now) : ""}
+              </span>
             </span>
+            {s.incident?.title && <span className="line-clamp-2 pl-3.5 leading-[18px] text-muted">{s.incident.title}</span>}
           </Link>
         )}
       </Tooltip>

@@ -9,6 +9,7 @@ import { vendorLogo } from "@/lib/vendors"
 import { getItem, type Category, type FeedItem, type ItemDetail, type PatchStatus, type Severity } from "@/lib/api"
 import { useHoverPreview } from "@/components/HoverPreview"
 import { IMPACT_METRICS, parseVector, plainVector } from "@/lib/cvss"
+import { isHeld, rowSize, type RowSize } from "@/lib/board"
 import { kevDueIn, URGENT_DAYS } from "@/lib/kev"
 import { kevDate, ticketText, whatToDo, type Todo } from "@/lib/todo"
 import { NewDot, type DotState } from "@/lib/dots"
@@ -38,9 +39,20 @@ const CATEGORY_ICON: Record<Category, LucideIcon> = {
 
 export type Detail = { state: "idle" | "loading" | "error" } | { state: "ready"; item: ItemDetail }
 
-/** KEV, exploited or Critical (an old CVE, dimmed, is not): these rows get the critical edge. */
-function flagged(item: FeedItem): boolean {
-  return !item.stale && (item.severity === "critical" || item.kev || item.exploited)
+/** Headline, padding and mark per size on the wire (`sized`), where the list is newest first and
+ * size carries severity (lib/board.ts rowSize). Phones step down so a headline stays at three lines. Every other page uses one size. */
+const SIZED: Record<RowSize, { row: string; head: string; mark: string }> = {
+  top: {
+    row: "py-3 md:py-[9px]",
+    head: "text-[17px] leading-[1.25] font-semibold tracking-[-0.012em] md:text-[19px] @min-[1100px]:text-[22px]",
+    mark: "[&_svg]:size-5",
+  },
+  high: {
+    row: "py-3 md:py-2",
+    head: "text-[16px] leading-[1.25] font-semibold tracking-[-0.012em] md:text-[17px] @min-[1100px]:text-[18px]",
+    mark: "[&_svg]:size-[18px]",
+  },
+  plain: { row: "py-3 md:py-[7px]", head: "text-[15px] leading-[1.35] font-medium tracking-[-0.01em]", mark: "" },
 }
 
 /** The rows that stay full (two lines): Vulnerability, Breach and Ransomware rows, any row with a
@@ -54,7 +66,7 @@ function staysFull(item: FeedItem): boolean {
     item.cve_id !== null ||
     item.kev ||
     item.poc ||
-    flagged(item)
+    isHeld(item)
   )
 }
 
@@ -68,6 +80,7 @@ export function FeedRow({
   dot,
   onSeen,
   clockAge = false,
+  sized = false,
 }: {
   item: FeedItem
   detail?: ItemDetail
@@ -84,6 +97,8 @@ export function FeedRow({
   onSeen?: () => void
   /** Under a day separator older than today: the age column shows the local clock time. */
   clockAge?: boolean
+  /** The wire: size by severity (SIZED), and rows closer together. */
+  sized?: boolean
 }) {
   const [expanded, setExpanded] = useState(defaultExpanded)
   const [detail, setDetail] = useState<Detail>(
@@ -98,6 +113,8 @@ export function FeedRow({
   const canExpand = item.expandable !== false
   // Compact: one line (two under 640px), the headline, then source and age at the right.
   const compact = !staysFull(item)
+  const size = sized ? rowSize(item) : null
+  const look = size && SIZED[size]
   const source = item.sources.find((s) => s.url === item.primary_url) ?? item.sources[0]
 
   function toggle() {
@@ -117,8 +134,11 @@ export function FeedRow({
 
   // Header and open panel are one toggle target: anywhere but a link or button, and never when
   // the click ends a text selection in the row (lib/toggle.ts).
+  // A row with nothing to open goes to its article instead, so no row is dead.
   function onRowClick(e: MouseEvent) {
-    if (shouldToggle(e.target, rowRef.current)) toggle()
+    if (!shouldToggle(e.target, rowRef.current)) return
+    if (canExpand) toggle()
+    else window.open(item.primary_url, "_blank", "noopener,noreferrer")
   }
 
   // Esc anywhere in an open row closes it and puts focus back on the row.
@@ -150,7 +170,7 @@ export function FeedRow({
           the CVE ID) toggles it, and so do Enter / Space while the row has focus. */}
       <div
         ref={headRef}
-        onClick={canExpand ? onRowClick : undefined}
+        onClick={onRowClick}
         onKeyDown={canExpand ? onRowKey : undefined}
         role={canExpand ? "group" : undefined}
         tabIndex={canExpand ? 0 : undefined}
@@ -158,17 +178,18 @@ export function FeedRow({
         className={cn(
           // Rhythm: 15px above and below, 4px from headline to meta, so rows read as units. A
           // compact row (?preview=compact) is one line with about half that padding.
-          "relative flex outline-offset-[-1px]",
-          compact ? "items-center py-2" : "min-h-14 items-start py-[15px] md:items-center",
+          "relative flex cursor-pointer outline-offset-[-1px]",
+          compact
+            ? cn("items-center", sized ? "py-2 md:py-1.5" : "py-2")
+            : cn("items-start md:items-center", look ? look.row : "min-h-14 py-[15px]"),
           !expanded && "hover:bg-row-hover",
-          canExpand && "cursor-pointer",
           // KEV, exploited or Critical: a 2px --rail-critical edge the row's full height, in the
           // gutter just left of it, so the icon and headline do not move.
-          flagged(item) &&
+          isHeld(item) &&
             "before:pointer-events-none before:absolute before:inset-y-0 before:-left-2.5 before:w-0.5 before:bg-rail-critical",
         )}
       >
-        <VendorMark item={item} inStack={inStack} />
+        <VendorMark item={item} inStack={inStack} className={look?.mark} />
 
         {compact ? (
           // No right margin: the age ends where the full rows' age column ends.
@@ -204,7 +225,10 @@ export function FeedRow({
         <div className="relative min-w-0 flex-1 md:mr-[22px]">
           {dot && <NewDot state={dot} className="top-[7px] -left-[9px] md:-left-[13px]" />}
           {/* Only the headline text is the link (inline), so the space beside it toggles the row. */}
-          <p className="line-clamp-2 max-w-[72ch] text-[15px] leading-[1.35] font-medium tracking-[-0.01em] text-fg">
+          <p
+            data-size={size ?? undefined}
+            className={cn("text-fg", look ? cn("line-clamp-3", look.head) : "line-clamp-2 max-w-[72ch] text-[15px] leading-[1.35] font-medium tracking-[-0.01em]")}
+          >
             <a
               href={item.primary_url}
               {...EXTERNAL}
@@ -225,9 +249,13 @@ export function FeedRow({
           />
           {hasData && (
             <div className="mt-2 flex items-center md:hidden">
-              <Score item={item} className="mr-3" />
-              <Bar item={item} />
-              <Badge item={item} className="ml-3" />
+              {item.cvss !== null && (
+                <>
+                  <Score item={item} className="mr-3" />
+                  <Bar item={item} className="mr-3" />
+                </>
+              )}
+              <Badge item={item} />
             </div>
           )}
         </div>
@@ -239,9 +267,9 @@ export function FeedRow({
           {/* No CVE, score, bar or badge: the empty columns go, and the headline runs to the age. */}
           {hasData && (
             <>
-              <span className="w-[128px] font-mono text-xs text-muted @max-[760px]:hidden">{item.cve_id}</span>
-              <Score item={item} className="w-[47px] text-right" />
-              <Bar item={item} className="ml-[21px]" />
+              <span className={cn("w-[128px] font-mono text-xs text-muted", sized ? "@max-[900px]:hidden" : "@max-[760px]:hidden")}>{item.cve_id}</span>
+              <Score item={item} size={size === "top" ? "text-[20px]" : size === "high" ? "text-[17px]" : undefined} className="w-[56px] text-right" />
+              <Bar item={item} cell={size === "top" ? "h-3.5" : undefined} className="ml-[18px]" />
               <Badge item={item} className="ml-5" />
             </>
           )}
@@ -320,6 +348,8 @@ function MetaLine({
   end?: ReactNode
 }) {
   const parts: ReactNode[] = []
+  // On a phone the category gives way to a red marker, which the line would otherwise cut off.
+  let category = -1
   if (item.sources.length === 0) {
     parts.push("NVD", "CVE published", "no coverage yet")
   } else {
@@ -339,10 +369,12 @@ function MetaLine({
       )
     }
     parts.push(CATEGORY_LABEL[item.category])
+    category = parts.length - 1
   }
   if (item.kev) parts.push(<KevMark key="kev" item={item} />)
   else if (item.exploited) parts.push(<span key="exploited" className="text-critical-text">EXPLOITED</span>)
   else if (item.poc) parts.push(<span key="poc" className="text-critical-text">POC</span>)
+  const marked = item.kev || item.exploited || item.poc
   if (pinned) parts.push(<span key="pinned" className="text-dim-text">pinned</span>)
   if (inStack) parts.push(<span key="stack" className="text-dim-text">your stack</span>)
 
@@ -350,7 +382,7 @@ function MetaLine({
     <p className="mt-1 flex items-baseline font-mono text-xs leading-4 whitespace-nowrap text-muted">
       <span className="min-w-0 truncate">
         {parts.map((p, i) => (
-          <span key={i}>
+          <span key={i} className={i === category && marked ? "max-sm:hidden" : undefined}>
             {i > 0 && <Sep />}
             {p}
           </span>
@@ -384,12 +416,12 @@ const STALE_TEXT = "text-dim-text"
 const STALE_BAR = "opacity-40"
 const STALE_TITLE = "Older CVE: published over 90 days ago, not in KEV, no reported exploitation"
 
-function Score({ item, className }: { item: FeedItem; className?: string }) {
+function Score({ item, size = "text-[15px]", className }: { item: FeedItem; size?: string; className?: string }) {
   if (item.cvss === null) return <span className={className} />
   return (
     <span
       title={item.stale ? STALE_TITLE : undefined}
-      className={cn("font-mono text-[15px] font-medium", item.stale ? STALE_TEXT : item.cvss >= 7 ? "text-fg" : "text-fg-2", className)}
+      className={cn("font-mono font-medium", size, item.stale ? STALE_TEXT : item.cvss >= 7 ? "text-fg" : "text-fg-2", className)}
     >
       {item.cvss.toFixed(1)}
     </span>
@@ -403,17 +435,17 @@ export const BAR_FILL: Partial<Record<Severity, string>> = {
   low: "bg-dim",
 }
 
-function Bar({ item, className }: { item: FeedItem; className?: string }) {
+function Bar({ item, cell = "h-2.5", className }: { item: FeedItem; cell?: string; className?: string }) {
   // Only scored rows get a bar. Unscored rows keep the 68px slot so columns stay aligned.
   if (item.cvss === null) return <span aria-hidden className={cn("w-[68px] shrink-0", className)} />
   const filled = Math.round(item.cvss)
   const fill = (item.severity && BAR_FILL[item.severity]) || "bg-medium"
   return (
-    <span className={cn("flex shrink-0 gap-0.5", item.stale && STALE_BAR, className)} role="img" aria-label={`CVSS ${item.cvss}`}>
+    <span className={cn("flex shrink-0 items-center gap-0.5", item.stale && STALE_BAR, className)} role="img" aria-label={`CVSS ${item.cvss}`}>
       {Array.from({ length: 10 }, (_, i) => (
         <span
           key={i}
-          className={cn("h-2.5 w-[5px]", i < filled ? cn(fill, "animate-cell-fill") : "bg-rule")}
+          className={cn("w-[5px]", cell, i < filled ? cn(fill, "animate-cell-fill") : "bg-rule")}
           style={i < filled ? { animationDelay: `${i * 25}ms` } : undefined}
         />
       ))}

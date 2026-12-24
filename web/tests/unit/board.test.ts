@@ -1,10 +1,10 @@
-// Unit tests for lib/board.ts: which rows the board holds and in what order, the deadline words,
-// and the trace. Run: npm test (node --test, no browser).
+// Unit tests for lib/board.ts: row sizes, today's counts, and the 24-hour line (names, heights,
+// click targets). Run: npm test (node --test, no browser).
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
 import type { FeedItem, KevRow } from "../../lib/api.ts"
-import { BOARD, deadline, dueInDays, heldRows, kevByVendor, span, TRACE, traceOf } from "../../lib/board.ts"
+import { kevByVendor, rowSize, span, spikeNamer, todayCounts, TRACE, traceOf } from "../../lib/board.ts"
 
 const NOW = Date.parse("2026-12-24T05:24:00Z") // 9:24 PM on Dec 23 in Los Angeles
 const HOUR = 3_600_000
@@ -20,89 +20,98 @@ function row(hoursAgo: number, over: Partial<FeedItem> = {}): FeedItem {
     ...over,
   }
 }
-const due = (day: string) => ({ kev: true, kev_due_date: `${day}T00:00:00Z` })
-const ids = (items: FeedItem[]) => items.map((i) => i.id)
+const vendor = (name: string) => ({ slug: name.toLowerCase(), name }) as FeedItem["vendor"]
+const none = () => ({ name: "", stories: 1 })
+const noNames = new Map<string, string>()
 
-test("only critical, KEV or exploited rows stay up, never an old CVE", () => {
-  const kept = [row(1), row(2, { severity: "high", kev: true }), row(3, { severity: null, cve_id: null, exploited: true })]
-  const dropped = [row(1, { severity: "high" }), row(1, { stale: true }), row(1, { severity: null, category: "news" })]
-  assert.deepEqual(ids(heldRows([...dropped, ...kept], NOW).rows).sort(), ids(kept).sort())
+test("size says how serious a story is, and an old CVE is always plain", () => {
+  const sizes = [
+    row(1), row(1, { severity: "high" }), row(1, { severity: "medium", kev: true }), row(1, { severity: null, exploited: true }),
+    row(1, { severity: "medium" }), row(1, { severity: null, category: "breach" }), row(1, { stale: true }),
+  ].map(rowSize)
+  assert.deepEqual(sizes, ["top", "high", "high", "high", "plain", "plain", "plain"])
 })
 
-test("a row leaves after 48 hours, unless CISA's date is still ahead", () => {
-  const old = row(49)
-  const waiting = row(24 * 9, due("2026-12-26"))
-  const passed = row(24 * 9, due("2026-12-22"))
-  const farOff = row(24 * 9, due("2027-01-20"))
-  assert.deepEqual(ids(heldRows([old, waiting, passed, farOff], NOW, false).rows), [waiting.id])
-})
-
-test("one row per CVE: the newest, with every outlet once", () => {
-  const first = row(20, { cve_id: "CVE-2026-1" })
-  const second = row(10, { cve_id: "CVE-2026-1" })
-  const { rows, total } = heldRows([first, second, second], NOW)
-  assert.equal(total, 1)
-  assert.equal(rows[0].id, second.id)
-  assert.deepEqual(rows[0].sources.map((s) => s.name), [second.sources[0].name, first.sources[0].name])
-})
-
-test("a new row leads, then the nearest dates, then the newest", () => {
-  const fresh = row(0.2)
-  const friday = row(20, due("2026-12-25"))
-  const saturday = row(5, due("2026-12-26"))
-  const newer = row(12)
-  const older = row(14)
-  assert.deepEqual(ids(heldRows([older, saturday, newer, friday, fresh], NOW, false).rows), ids([fresh, friday, saturday, newer, older]))
-})
-
-test("dates never crowd out newer criticals, and fill the board when there are none", () => {
-  const dated = Array.from({ length: 6 }, (_, i) => row(10 + i, due("2026-12-26")))
-  const others = [row(12), row(13), row(14)]
-  const mixed = heldRows([...dated, ...others], NOW, false)
-  assert.equal(mixed.total, 9)
-  assert.equal(mixed.rows.length, BOARD.shown)
-  assert.deepEqual(ids(mixed.rows).slice(BOARD.dated), ids(others.slice(0, 2)))
-  assert.equal(heldRows(dated, NOW, false).rows.length, BOARD.shown)
-})
-
-test("the deadline is a date, not a count of days", () => {
-  assert.deepEqual(deadline(row(1, due("2026-12-25")), NOW, false), { text: "Due Fri Dec 25", note: "CISA patch deadline", urgent: true })
-  assert.equal(deadline(row(1, due("2026-12-28")), NOW, false).urgent, false)
-  assert.equal(deadline(row(1, due("2026-12-22")), NOW, false).text, "Past due")
-  assert.equal(deadline(row(1, { kev: true }), NOW).text, "Exploited")
-  assert.equal(deadline(row(13), NOW).text, "13h ago")
-})
-
-test("CISA's date is compared with the viewer's own calendar day", () => {
-  const item = row(1, due("2026-12-24"))
-  const now = new Date(2026, 11, 24, 21, 24).getTime() // 9:24 PM on the 24th, wherever this runs
-  assert.equal(dueInDays(item, now), 0)
-  assert.equal(deadline(item, now).text, "Due today")
-  assert.equal(dueInDays(item, now - 24 * HOUR), 1)
+test("today's counts use the viewer's own day and leave old CVEs out of the criticals", () => {
+  const now = new Date(2026, 11, 23, 21, 24).getTime()
+  const at = (h: number, over = {}) => row(0, { last_event_at: new Date(now - h * HOUR).toISOString(), ...over })
+  assert.deepEqual(todayCounts([at(1), at(20), at(21, { stale: true }), at(22), at(2, { severity: "high" })], now), { stories: 4, critical: 2 })
 })
 
 test("span", () => {
   assert.deepEqual([span(30_000), span(45 * 60_000), span(6.4 * HOUR), span(6 * HOUR), span(50 * HOUR, false)], ["1m", "45m", "6h 24m", "6h", "2d"])
 })
 
-test("the trace stays inside its box and marks only held rows red", () => {
+test("the line stays inside its box and marks only critical, KEV or exploited stories red", () => {
   const items = [row(1), row(1.01), row(5, { severity: null, category: "news" }), row(23.9), row(30)]
-  for (const size of [{ ...TRACE.board, width: 1824 }, { ...TRACE.phone, width: 358 }]) {
-    const t = traceOf(items, NOW, size)
+  for (const size of [{ ...TRACE.wide, width: 632 }, { ...TRACE.phone, width: 358 }]) {
+    const t = traceOf(items, NOW, size, spikeNamer([], [], noNames))
     const numbers = [...t.line.matchAll(/([\d.-]+) ([\d.-]+)/g)].map((m) => [Number(m[1]), Number(m[2])])
     assert.ok(numbers.every(([x, y]) => x >= -size.half && x <= size.width && y > 0 && y <= size.base), t.line)
     assert.equal(t.hot.split("M").length - 1, 2) // two merge into one spike, the 24h-old one is another
-    assert.ok(t.labels.every((l) => l.y > 0))
-    assert.equal(traceOf(items, NOW, size, false).ticks.length, 0)
+    assert.ok(t.labels.every((l) => l.y >= size.font))
   }
-  assert.equal(traceOf([], NOW, { ...TRACE.board, width: 1824 }).line, "M0 118L1728 118")
+  assert.equal(traceOf([], NOW, { ...TRACE.wide, width: 632 }, none).line, "M0 84L594 84")
 })
 
-test("a red spike by the right edge is named on its left, and never over another red one", () => {
-  const size = { ...TRACE.board, width: 1824 }
-  const [near] = traceOf([row(0.2)], NOW, size).labels
-  assert.ok(near.left && near.x < size.width - size.end)
-  assert.equal(traceOf([row(0.2), row(1.5)], NOW, size).labels.filter((l) => l.left).length, 0)
+test("a red spike is named by vendor, else its CVE record's vendor, else its CVE, else its outlet", () => {
+  const nameOf = spikeNamer([row(3, { cve_id: "CVE-1" }), row(9, { cve_id: "CVE-1" })], [{ slug: "microsoft", items_7d: 12 }], new Map([["CVE-1", "Mitel"]]))
+  assert.deepEqual(nameOf(row(1, { vendor: vendor("Microsoft") })), { name: "Microsoft", stories: 12 })
+  assert.deepEqual(nameOf(row(1, { cve_id: "CVE-1" })), { name: "Mitel", stories: 2 })
+  assert.equal(nameOf(row(1, { cve_id: "CVE-2" })).name, "CVE-2")
+  const bare = row(1, { cve_id: null, exploited: true })
+  assert.equal(nameOf(bare).name, bare.sources[0].name)
+})
+
+test("a red spike is taller the more stories its vendor has, and always above the gray ones", () => {
+  const nameOf = spikeNamer([], [{ slug: "google", items_7d: 14 }, { slug: "cisco", items_7d: 2 }], noNames)
+  const top = (item: FeedItem) => {
+    const others = [row(20, { vendor: vendor("Google") }), item]
+    const ys = [...traceOf(others, NOW, { ...TRACE.wide, width: 632 }, nameOf).line.matchAll(/ ([\d.]+)/g)].map((m) => Number(m[1]))
+    return TRACE.wide.base - ys[5] // the second spike's tip
+  }
+  const heights = [
+    top(row(5, { vendor: vendor("Google") })), top(row(5, { vendor: vendor("Cisco") })), top(row(5)),
+    top(row(5, { severity: null, category: "breach" })), top(row(5, { severity: null, category: "news" })),
+  ]
+  assert.deepEqual(heights, [...heights].sort((a, b) => b - a), heights.join())
+  assert.equal(new Set(heights).size, heights.length)
+})
+
+test("names over the line never touch each other or another name's lead line", () => {
+  const names = ["Microsoft", "Palo Alto Networks", "Cisco", "CVE-2026-131524", "Ivanti", "Barracuda Networks", "Google", "ServiceNow"]
+  for (const width of [340, 632, 1200]) {
+    const size = { ...TRACE.wide, width }
+    for (let seed = 1; seed < 60; seed++) {
+      const items = names.map((n, i) => row(((seed * (i + 3) * 37) % 2390) / 100, { vendor: vendor(n) }))
+      const { labels } = traceOf(items, NOW, size, spikeNamer([], [], noNames))
+      const boxes = labels.map((l) => {
+        const w = l.text.length * size.font * 0.56
+        return { ...l, x1: l.left ? l.x - w : l.x, x2: l.left ? l.x : l.x + w }
+      })
+      for (const a of boxes) {
+        assert.ok(a.x1 >= 0 && a.x2 <= width, `${a.text} at ${a.x}`)
+        for (const b of boxes) {
+          if (a === b) continue
+          if (a.y === b.y) assert.ok(a.x2 < b.x1 || b.x2 < a.x1, `${a.text} on ${b.text}, ${width}, ${seed}`)
+          if (b.y < a.y) assert.ok(b.x < a.x1 || b.x > a.x2, `${b.text}'s line through ${a.text}, ${width}, ${seed}`)
+        }
+      }
+    }
+  }
+})
+
+test("every spike has a click target of its own that overlaps no other, and no story is lost", () => {
+  const items = Array.from({ length: 40 }, (_, i) => row(((i * 97) % 235) / 10, i % 4 ? { severity: null, category: "news" } : {}))
+  for (const size of [{ ...TRACE.wide, width: 632 }, { ...TRACE.phone, width: 358 }]) {
+    const { hits } = traceOf(items, NOW, size, spikeNamer([], [], noNames))
+    assert.equal(hits.flatMap((h) => h.items).length, items.length)
+    hits.forEach((h, i) => {
+      assert.ok(h.width >= size.hit * 0.9, `${h.width}`)
+      assert.ok(h.x >= h.from - 0.1 && h.x <= h.from + h.width + 0.1)
+      if (i) assert.ok(hits[i - 1].from + hits[i - 1].width <= h.from + 0.2)
+    })
+  }
 })
 
 test("KEV additions group by vendor, highest score first, and lose none", () => {

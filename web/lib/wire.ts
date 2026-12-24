@@ -23,20 +23,15 @@ export function parseSeverity(raw: string | undefined): Severity | "" {
   return SEVERITIES.find((s) => s === raw) ?? ""
 }
 
-/** The board's rows (components/wire/useBoard.ts), read apart from the feed's filters. */
+/** The newest rows of everything, whatever the feed is filtered to: the header's counts and the
+ * 24-hour line (components/wire/useBoard.ts). */
 export interface BoardData {
   /** When they were read, ms. */
   at: number
-  /** Critical, KEV and exploited rows with an event in the last 48 hours. */
-  pinned: FeedItem[]
-  /** The newest KEV rows: those whose CISA date is still ahead stay up past 48 hours. */
-  kev: FeedItem[]
-  /** The newest rows of everything: the Latest column and the 24-hour trace. */
   latest: FeedItem[]
 }
 
-/** In BoardData's order: pinned, kev, latest. */
-export const boardQueries = (): FeedQuery[] => [{ pinned: true, limit: 50 }, { tab: "kev", limit: 50 }, { limit: 100 }]
+export const BOARD_QUERY: FeedQuery = { limit: 100 }
 
 export interface WireData {
   board: BoardData
@@ -58,7 +53,7 @@ export const DAY_MS = 24 * 3600 * 1000
 
 export const NO_FILTERS: Filters = { tab: "all", vendor: "", q: "", severity: "", window: "" }
 
-/** Whether the feed is narrowed: such a link opens at the stories, not on the board. */
+/** Whether the feed is narrowed. */
 export const isFiltered = (f: Filters) => f.tab !== "all" || !!(f.vendor || f.q || f.severity)
 
 /** API query for the wire's filters. My stack is the All tab narrowed to the stack's vendors. */

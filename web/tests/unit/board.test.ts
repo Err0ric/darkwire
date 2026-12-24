@@ -44,23 +44,29 @@ test("span", () => {
 
 test("the line stays inside its box and marks only critical, KEV or exploited stories red", () => {
   const items = [row(1), row(1.01), row(5, { severity: null, category: "news" }), row(23.9), row(30)]
-  for (const size of [{ ...TRACE.wide, width: 632 }, { ...TRACE.narrow, width: 500 }, { ...TRACE.phone, width: 358 }]) {
+  for (const size of [{ ...TRACE.wide, width: 632 }, { ...TRACE.phone, width: 358 }]) {
     const t = traceOf(items, NOW, size, spikeNamer([], [], noNames))
     const numbers = [...t.line.matchAll(/([\d.-]+) ([\d.-]+)/g)].map((m) => [Number(m[1]), Number(m[2])])
     assert.ok(numbers.every(([x, y]) => x >= -size.half && x <= size.width && y > 0 && y <= size.base), t.line)
     assert.equal(t.hot.split("M").length - 1, 2) // two merge into one spike, the 24h-old one is another
     assert.ok(t.labels.every((l) => l.y >= size.font))
   }
-  assert.equal(traceOf([], NOW, { ...TRACE.wide, width: 632 }, none).line, "M0 62L594 62")
+  assert.equal(traceOf([], NOW, { ...TRACE.wide, width: 632 }, none).line, "M0 70L594 70")
 })
 
-test("a red spike is named by vendor, else its CVE record's vendor, else its CVE, else its outlet", () => {
+test("a red spike is named by vendor, else its CVE record's vendor, else not at all", () => {
   const nameOf = spikeNamer([row(3, { cve_id: "CVE-1" }), row(9, { cve_id: "CVE-1" })], [{ slug: "microsoft", items_7d: 12 }], new Map([["CVE-1", "Mitel"]]))
   assert.deepEqual(nameOf(row(1, { vendor: vendor("Microsoft") })), { name: "Microsoft", stories: 12 })
   assert.deepEqual(nameOf(row(1, { cve_id: "CVE-1" })), { name: "Mitel", stories: 2 })
-  assert.equal(nameOf(row(1, { cve_id: "CVE-2" })).name, "CVE-2")
+  assert.equal(nameOf(row(1, { cve_id: "CVE-2" })).name, null)
   const bare = row(1, { cve_id: null, exploited: true })
-  assert.equal(nameOf(bare).name, bare.sources[0].name)
+  assert.equal(nameOf(bare).name, null)
+  // Unnamed, it is still red and still there to click.
+  const t = traceOf([bare, row(5, { severity: null, category: "news" })], NOW, { ...TRACE.wide, width: 632 }, nameOf)
+  assert.equal(t.labels.length, 0)
+  assert.equal(t.hot.split("M").length - 1, 1)
+  assert.equal(t.cold.split("M").length - 1, 1)
+  assert.equal(t.hits.length, 2)
 })
 
 test("a red spike is taller the more stories its vendor has, and always above the gray ones", () => {
@@ -80,7 +86,7 @@ test("a red spike is taller the more stories its vendor has, and always above th
 
 test("names over the line never touch each other or another name's lead line", () => {
   const names = ["Microsoft", "Palo Alto Networks", "Cisco", "CVE-2026-131524", "Ivanti", "Barracuda Networks", "Google", "ServiceNow"]
-  for (const width of [340, 632, 1200]) {
+  for (const width of [340, 480, 632, 1200]) {
     const size = { ...TRACE.wide, width }
     for (let seed = 1; seed < 60; seed++) {
       const items = names.map((n, i) => row(((seed * (i + 3) * 37) % 2390) / 100, { vendor: vendor(n) }))
@@ -103,7 +109,7 @@ test("names over the line never touch each other or another name's lead line", (
 
 test("every spike has a click target of its own that overlaps no other, and no story is lost", () => {
   const items = Array.from({ length: 40 }, (_, i) => row(((i * 97) % 235) / 10, i % 4 ? { severity: null, category: "news" } : {}))
-  for (const size of [{ ...TRACE.wide, width: 632 }, { ...TRACE.narrow, width: 500 }, { ...TRACE.phone, width: 358 }]) {
+  for (const size of [{ ...TRACE.wide, width: 632 }, { ...TRACE.phone, width: 358 }]) {
     const { hits } = traceOf(items, NOW, size, spikeNamer([], [], noNames))
     assert.equal(hits.flatMap((h) => h.items).length, items.length)
     hits.forEach((h, i) => {

@@ -64,34 +64,29 @@ export interface TraceSize {
   hit: number
   /** The tallest spike. */
   high: number
-  /** Rows of names over the tallest spike. */
-  rows: number
+  /** Between two rows of names. */
+  gap: number
 }
 
-export const TRACE: Record<"wide" | "narrow" | "phone", Omit<TraceSize, "width">> = {
-  wide: { height: 68, base: 62, end: 38, font: 12, half: 3.5, merge: 3, hit: 14, high: 30, rows: 2 },
-  // Under 560px the names need a third row.
-  narrow: { height: 82, base: 76, end: 38, font: 12, half: 3.5, merge: 3, hit: 14, high: 30, rows: 3 },
-  phone: { height: 88, base: 82, end: 34, font: 11, half: 2.5, merge: 2, hit: 28, high: 38, rows: 3 },
-}
-/** The drawing for the width there is. */
-export function traceSize(width: number, phone: boolean): TraceSize {
-  return { ...(phone ? TRACE.phone : width < 560 ? TRACE.narrow : TRACE.wide), width }
+export const TRACE: Record<"wide" | "phone", Omit<TraceSize, "width">> = {
+  wide: { height: 76, base: 70, end: 38, font: 12, half: 3.5, merge: 3, hit: 14, high: 28, gap: 13 },
+  phone: { height: 88, base: 82, end: 34, font: 11, half: 2.5, merge: 2, hit: 28, high: 38, gap: 14 },
 }
 
 /** Spike heights, px. A red one grows from `low` to its drawing's `high` with its vendor's stories. */
 const SPIKE = { low: 16, breach: 13, plain: 9, quiet: 6 } as const
-const NAME_GAP = 14
+const NAME_ROWS = 3
 
 /** Who a red spike is about, and how many stories that vendor has: this week for one Darkwire tags,
  * else among the newest rows. */
 export interface SpikeName {
-  name: string
+  /** None: nothing says whose product it is, so the spike goes unnamed. */
+  name: string | null
   stories: number
 }
 
 /** The vendor's name: the story's own, else the one its CVE's record gives (`byCve`: CISA, NVD). With
- * neither, the CVE ID, else the outlet that ran it: a red spike is never blank. */
+ * neither, none: never the outlet that ran it or a bare CVE ID. */
 export function spikeNamer(
   latest: readonly FeedItem[],
   vendors: readonly { slug: string; items_7d: number }[],
@@ -106,13 +101,16 @@ export function spikeNamer(
   }
   return (item) => {
     const name = known(item)
-    if (!name) return { name: item.cve_id ?? item.sources[0]?.name ?? "NVD", stories: 1 }
+    if (!name) return { name: null, stories: 1 }
     return { name, stories: Math.max(counts.get(name) ?? 1, item.vendor ? (weeks.get(item.vendor.slug) ?? 0) : 0) }
   }
 }
 
 export interface Trace {
+  /** The flat line with every spike on it. */
   line: string
+  /** The gray spikes alone, and the red ones. */
+  cold: string
   hot: string
   /** Names over the red spikes. `from`: where the lead line up to a raised name starts. `hit`: the
    * click target it belongs to. */
@@ -122,8 +120,8 @@ export interface Trace {
   hits: { x: number; from: number; width: number; items: FeedItem[] }[]
 }
 
-/** The last 24 hours as one line, a spike per story: red and named for what is critical, KEV or
- * exploited, taller the more stories its vendor has; gray and low for the rest. */
+/** The last 24 hours as one line, a spike per story: red for what is critical, KEV or
+ * exploited, with its vendor's name, taller the more stories its vendor has; gray and low for the rest. */
 export function traceOf(items: readonly FeedItem[], nowMs: number, size: TraceSize, nameOf: (item: FeedItem) => SpikeName): Trace {
   const { base, half, high } = size
   const now = size.width - size.end
@@ -134,7 +132,7 @@ export function traceOf(items: readonly FeedItem[], nowMs: number, size: TraceSi
     .filter(({ t }) => t <= nowMs && nowMs - t < BOARD_DAY_MS)
     .sort((a, b) => a.t - b.t)
   const busiest = Math.max(1, ...rows.map((r) => r.who?.stories ?? 0))
-  const spikes: { x: number; h: number; name: string | null; items: FeedItem[] }[] = []
+  const spikes: { x: number; h: number; red: boolean; name: string | null; items: FeedItem[] }[] = []
   for (const { item, t, who } of rows) {
     const h = who
       ? SPIKE.low + (high - SPIKE.low) * Math.sqrt((who.stories - 1) / busiest)
@@ -143,16 +141,17 @@ export function traceOf(items: readonly FeedItem[], nowMs: number, size: TraceSi
         : item.category === "news" || item.category === "research"
           ? SPIKE.quiet
           : SPIKE.plain
-    const spike = { x: now - ((nowMs - t) / BOARD_DAY_MS) * now, h, name: who?.name ?? null, items: [item] }
+    const spike = { x: now - ((nowMs - t) / BOARD_DAY_MS) * now, h, red: who !== null, name: who?.name ?? null, items: [item] }
     const last = spikes.at(-1)
     if (!last || spike.x - last.x >= size.merge) spikes.push(spike)
-    else if (spike.h > last.h) Object.assign(last, { h, name: spike.name, items: [item, ...last.items] })
+    else if (spike.h > last.h) Object.assign(last, { h, red: spike.red, name: spike.name, items: [item, ...last.items] })
     // Two gray ones in one place stand a little taller, never as tall as a red one.
-    else Object.assign(last, { h: last.name ? last.h : Math.min(SPIKE.low - 1, last.h + 2), items: [...last.items, item] })
+    else Object.assign(last, { h: last.red ? last.h : Math.min(SPIKE.low - 1, last.h + 2), items: [...last.items, item] })
   }
 
   let line = `M0 ${base}`
   let hot = ""
+  let cold = ""
   spikes.forEach((s, i) => {
     // Neighbors closer than two half-widths meet partway up instead of crossing.
     const side = (other: { x: number; h: number } | undefined, dir: 1 | -1) => {
@@ -163,7 +162,8 @@ export function traceOf(items: readonly FeedItem[], nowMs: number, size: TraceSi
     }
     const path = `${side(spikes[i - 1], -1)}L${n(s.x)} ${n(base - s.h)}L${side(spikes[i + 1], 1)}`
     line += `L${path}`
-    if (s.name !== null) hot += `M${path}`
+    if (s.red) hot += `M${path}`
+    else cold += `M${path}`
   })
   line += `L${n(now)} ${base}`
 
@@ -184,12 +184,12 @@ export function traceOf(items: readonly FeedItem[], nowMs: number, size: TraceSi
     return { x: n(tallest[0].x), from: n(from), width: n(Math.min(at + size.hit, right) - from), items: tallest.flatMap((s) => s.items) }
   })
 
-  // Names in rows above the tallest spike, set right to left, so a name never sits on its
+  // Names in three rows above the tallest spike, set right to left, so a name never sits on its
   // neighbor or its neighbor's lead line. One with no room is left out (the pointer still names it),
   // and one too close to the right edge goes on the left of its spike.
   const labels: Trace["labels"] = []
-  const taken = Array<number>(size.rows).fill(Infinity)
-  const rowY = (row: number) => base - high - 5 - row * NAME_GAP
+  const taken = Array<number>(NAME_ROWS).fill(Infinity)
+  const rowY = (row: number) => base - high - 5 - row * size.gap
   for (const s of [...spikes].reverse()) {
     if (!s.name) continue
     const width = s.name.length * size.font * 0.58 + 8
@@ -201,7 +201,7 @@ export function traceOf(items: readonly FeedItem[], nowMs: number, size: TraceSi
     }
     if (s.x + width > size.width) {
       const start = s.x - width
-      if (start < 0 || s.x >= taken[0] || spikes.some((o) => o !== s && o.name && o.x > start && o.x < s.x)) continue
+      if (start < 0 || s.x >= taken[0] || spikes.some((o) => o !== s && o.red && o.x > start && o.x < s.x)) continue
       taken[0] = start
       label(0, true)
       continue
@@ -211,7 +211,7 @@ export function traceOf(items: readonly FeedItem[], nowMs: number, size: TraceSi
     for (let r = 0; r <= row; r++) taken[r] = s.x - 6
     label(row, false)
   }
-  return { line, hot, labels, hits }
+  return { line, cold, hot, labels, hits }
 }
 
 // ---------------------------------------------------------------- KEV by vendor

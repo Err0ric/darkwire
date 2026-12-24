@@ -137,11 +137,11 @@ const vendorTitle = (v: VendorOut, on: boolean) => (on ? "Clear the vendor filte
 const severityTitle = (label: string, on: boolean) =>
   on ? "Clear the severity filter" : `Show ${label.toLowerCase()} rows from the last 7 days`
 
-/** Two lines of counts, no bars, with the 24-hour line beside them from 1400px. On a phone each line
+/** Two lines of counts, no bars, with the 24-hour line beside them from 1280px. On a phone each line
  * scrolls sideways. */
 function SlimStrip({ active, vendor, onVendor, severity, onSeverity, week, children }: StripProps) {
   return (
-    <div className="grid grid-cols-1 gap-y-3 pt-5 md:pt-6 min-[1400px]:grid-cols-[minmax(0,auto)_minmax(400px,1fr)] min-[1400px]:items-end min-[1400px]:gap-x-16">
+    <div className="grid grid-cols-1 gap-y-3 pt-5 md:pt-6 min-[1280px]:grid-cols-[minmax(0,auto)_minmax(360px,38%)] min-[1280px]:items-end min-[1280px]:justify-between min-[1280px]:gap-x-12 min-[2200px]:grid-cols-[minmax(0,auto)_33%]">
       <div className="min-w-0 md:space-y-2">
         <SlimLine id="trending-title" title="Trending">
           {active.map((v) => (

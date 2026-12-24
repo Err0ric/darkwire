@@ -137,7 +137,7 @@ export function TrendStrip({
         "grid grid-cols-1 gap-y-3 pt-5 md:pt-6 min-[1280px]:grid-cols-[minmax(0,auto)_minmax(360px,38%)] min-[1280px]:items-end min-[1280px]:justify-between min-[1280px]:gap-x-12",
         UNDER
           ? "min-[1700px]:grid-cols-[minmax(0,auto)_29%] min-[2200px]:grid-cols-[minmax(0,auto)_26%]"
-          : "wide-wire:grid-cols-[minmax(0,auto)_44%] min-[1700px]:grid-cols-[minmax(0,auto)_39%] min-[2200px]:grid-cols-[minmax(0,auto)_34%]",
+          : "wide-wire:grid-cols-[minmax(0,auto)_min(44%,690px)]",
       )}
     >
       <div className="min-w-0 md:space-y-2">

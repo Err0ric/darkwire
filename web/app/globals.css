@@ -8,16 +8,9 @@
    tabs row is stuck under the condensed bar. */
 @custom-variant scrolled (html[data-scrolled] &);
 @custom-variant wire-stuck (html[data-wire-stuck] &);
-/* The wire's column layouts are for landscape screens only: portrait walls and tablets stack.
-   wire2: feed plus one rail (1024px+), wire3: stats rail, feed, context rail (1600px+). */
+/* The wire's feed keeps its rail beside it (1024px+) on landscape screens only: portrait walls and
+   tablets stack. */
 @custom-variant wire2 (@media (min-width: 1024px) and (orientation: landscape));
-@custom-variant wire3 (@media (min-width: 1600px) and (orientation: landscape));
-/* The context rail's Elsewhere list on taller wire3 screens: 6 items, 9 from rail-tall, 12 from
-   rail-taller, set so Services still fits under it at 1080, 1440 and 2160px (Rail.tsx). Measured
-   2026-09-30 on production data: the whole rail ends at 1134px with 9 items and 1290px with 12;
-   1200 and 1400 leave room for two-line headlines and an impacted service. */
-@custom-variant rail-tall (@media (min-width: 1600px) and (orientation: landscape) and (min-height: 1200px));
-@custom-variant rail-taller (@media (min-width: 1600px) and (orientation: landscape) and (min-height: 1400px));
 
 /* Palette from CLAUDE.md. Components use these through the Tailwind tokens below
    (bg-bg, text-fg-2, border-hairline, ...). Never hardcode colors in components. */
@@ -48,13 +41,8 @@
   --on-critical: #ffffff; /* CRITICAL badge text */
   --degraded: #d97706; /* service degraded (amber); major outages use --critical */
   --strip-ok: #1c1c1c; /* operational hour on the /outages strip: barely above --bg */
-  /* Wire rail bars, quieter than the feed's: Last 7 days by severity, Most active. */
+  /* The edge of a KEV, exploited or Critical feed row. */
   --rail-critical: #7f1d1d;
-  --rail-high: #5a1a1a;
-  --rail-medium: #3a3a3a;
-  --rail-low: #2a2a2a;
-  --rail-top: #5a5a5a;
-  --rail-bar: #3a3a3a;
 
   color-scheme: dark;
 }
@@ -170,11 +158,6 @@ html[data-theme="high-contrast"] {
   --color-degraded: var(--degraded);
   --color-strip-ok: var(--strip-ok);
   --color-rail-critical: var(--rail-critical);
-  --color-rail-high: var(--rail-high);
-  --color-rail-medium: var(--rail-medium);
-  --color-rail-low: var(--rail-low);
-  --color-rail-top: var(--rail-top);
-  --color-rail-bar: var(--rail-bar);
 
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
@@ -295,11 +278,10 @@ html[data-theme="high-contrast"] {
   animation: dot-solid 300ms ease-out both;
 }
 
-/* One frame for the nav and every page: 16px gutters, 48px from 768px. From 1600px wide the
-   wire has three columns (stats rail | gap | feed | gap | context rail); the feed is capped at
-   --feed-max so short headlines stay near their data columns, and once the block is narrower
-   than the screen it is centered with extra width going to equal outer margins. At 1600px the
-   feed is 864px, wide enough to keep the CVE ID column (it drops under a 760px feed). */
+/* One frame for the nav and every page: 16px gutters, 48px from 768px. From 1600px wide it is a
+   centered block as wide as three columns (--left-rail-w | gap | --feed-max | gap | --rail-w), with
+   extra width going to equal outer margins. The wire below the board has two of them (wire-frame):
+   the feed, capped at --feed-max so short headlines stay near their data columns, and the rail. */
 :root {
   --left-rail-w: clamp(260px, 14vw, 300px);
   --rail-w: clamp(300px, 17.5vw, 380px);
@@ -318,6 +300,10 @@ html[data-theme="high-contrast"] {
   @media (min-width: 1600px) and (orientation: landscape) {
     max-width: calc(var(--block-w) + 6rem);
   }
+}
+
+@utility wire-frame {
+  --block-w: calc(var(--feed-max) + var(--col-gap) + var(--rail-w));
 }
 
 /* Tap targets: an invisible ::before at least 44x44, centered on the element, so small links and
@@ -372,6 +358,11 @@ html[data-kiosk] body {
 
 html[data-kiosk] [data-chrome] {
   display: none !important;
+}
+
+/* Nobody has touched the wire for a while (WireBoard): no pointer over the board. */
+html[data-idle] {
+  cursor: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

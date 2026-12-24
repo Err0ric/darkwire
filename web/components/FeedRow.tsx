@@ -277,9 +277,10 @@ export function FeedRow({
   )
 }
 
-function VendorMark({ item, inStack }: { item: FeedItem; inStack: boolean }) {
+/** The vendor's logo, else the category icon. Also the board's mark (`className` sets its size). */
+export function VendorMark({ item, inStack = false, className }: { item: FeedItem; inStack?: boolean; className?: string }) {
   // A fixed 20px column, marks aligned to its left: one hard edge for icons, one for text.
-  const box = cn("mr-3 flex h-5 w-5 shrink-0 items-center justify-start md:mr-5", inStack ? "text-fg" : "text-muted")
+  const box = cn("mr-3 flex h-5 w-5 shrink-0 items-center justify-start md:mr-5", inStack ? "text-fg" : "text-muted", className)
   // One system: the vendor's logo when we have one, else the category icon (never initials).
   if (item.vendor && vendorLogo(item.vendor)) {
     return (

@@ -1,18 +1,17 @@
 "use client"
 
+import Link from "next/link"
 import type { ReactNode } from "react"
 import { cn } from "cn"
+import { ChevronRight } from "lucide-react"
 
 import type { ElsewhereItem, KevRow, Severity, Status, VendorOut } from "@/lib/api"
+import { kevByVendor } from "@/lib/board"
 import { NewDot, type DotState } from "@/lib/dots"
 import { age, useNow } from "@/lib/time"
 
 const EXTERNAL = { target: "_blank", rel: "noopener noreferrer" } as const
-// Elsewhere items by screen height, in CSS only (the rail-tall / rail-taller variants in
-// globals.css): all are rendered, the extra ones hidden until the screen is tall enough.
-const ELSEWHERE_SHOWN = [6, 9, 12] as const
-const ELSEWHERE_ITEM = ["", "hidden rail-tall:block", "hidden rail-taller:block"] as const
-const ELSEWHERE_MORE = ["rail-tall:hidden", "hidden rail-tall:block rail-taller:hidden", "hidden rail-taller:block"] as const
+const ELSEWHERE_SHOWN = 6
 
 function Section({
   title,
@@ -39,9 +38,8 @@ function Section({
 // Model not usable (no key, bad key, out of quota, failing): new rows arrive without summaries.
 const SUMMARIES_PAUSED: ReadonlySet<string> = new Set(["no_key", "auth_failing", "quota", "error"])
 
-/** The most recent Elsewhere items (6, then 9 and 12 on taller wide screens): headline (2 lines)
- * over "source · age · topic"; new ones get the new-row dot. "+ N more" counts what is hidden at
- * the current height and opens the wire's Elsewhere tab (all of the last 7 days). */
+/** The six most recent Elsewhere items: headline (2 lines) over "source · age · topic"; new ones get
+ * the new-row dot. "+ N more" opens the wire's Elsewhere tab (all of the last 7 days). */
 export function Elsewhere({
   elsewhere,
   dots,
@@ -54,7 +52,8 @@ export function Elsewhere({
   onMore?: () => void
 }) {
   const now = useNow()
-  const shown = elsewhere.slice(0, ELSEWHERE_SHOWN[2])
+  const more = elsewhere.length - ELSEWHERE_SHOWN
+  const shown = elsewhere.slice(0, ELSEWHERE_SHOWN)
   // The subtitle: this week's three most common topics.
   const counts = new Map<string, number>()
   for (const e of elsewhere) if (e.topic) counts.set(e.topic, (counts.get(e.topic) ?? 0) + 1)
@@ -62,17 +61,16 @@ export function Elsewhere({
   return (
     <Section title="Elsewhere" aside={top.length ? top.join(" · ") : undefined}>
       <ul className="mt-3">
-        {shown.map((e, i) => {
+        {shown.map((e) => {
           const dot = dots?.get(e.id)
-          const tier = ELSEWHERE_SHOWN.findIndex((n) => i < n)
           return (
-            <li key={e.id} className={cn("relative -mx-2 mb-1.5 px-2 py-1 hover:bg-surface", ELSEWHERE_ITEM[tier])}>
+            <li key={e.id} className="relative -mx-2 mb-1.5 px-2 py-1 hover:bg-surface">
               {dot && <NewDot state={dot} className="top-[12px] -left-[7px]" />}
               <a
                 href={e.url}
                 {...EXTERNAL}
                 onClick={() => onSeen?.(e.id)}
-                className="max-md:tap line-clamp-2 leading-[18px] font-medium text-fg outline-none hover:underline focus-visible:underline"
+                className="max-md:tap line-clamp-2 leading-[18px] text-fg-2 outline-none hover:text-fg hover:underline focus-visible:underline"
               >
                 {e.headline}
               </a>
@@ -85,81 +83,156 @@ export function Elsewhere({
           )
         })}
         {elsewhere.length === 0 && <li className="text-dim-text">Nothing yet.</li>}
-        {onMore &&
-          ELSEWHERE_SHOWN.map((n, tier) => {
-            const more = elsewhere.length - Math.min(n, elsewhere.length)
-            return more > 0 ? (
-              <li key={n} className={cn("-mx-2 px-2", ELSEWHERE_MORE[tier])}>
-                <button
-                  type="button"
-                  onClick={onMore}
-                  className="max-md:tap text-dim-text outline-none hover:text-fg-2 focus-visible:text-fg-2"
-                >
-                  + {more} more
-                </button>
-              </li>
-            ) : null
-          })}
+        {onMore && more > 0 && (
+          <li>
+            <button
+              type="button"
+              onClick={onMore}
+              className="max-md:tap text-dim-text outline-none hover:text-fg-2 focus-visible:text-fg-2"
+            >
+              + {more} more
+            </button>
+          </li>
+        )}
       </ul>
     </Section>
   )
 }
 
-// Rail sections. The wire places them per breakpoint (CLAUDE.md "Right rail").
-
-/** Each vendor sets the wire's vendor filter (like the All vendors menu); the active one is
- * underlined like the active tab, and clicking it again clears the filter. */
-export function MostActive({
+/** The strip above the feed: the week's most active vendors and its severities, each a filter for
+ * the feed below (the active one is underlined; again clears it). A bar under each is scaled to
+ * the largest of its group. */
+export function TrendStrip({
   active,
   vendor,
   onVendor,
+  status,
+  severity,
+  onSeverity,
+  query = "",
 }: {
   active: VendorOut[]
   vendor: string
   onVendor: (slug: string) => void
+  status: Status | null
+  /** The feed's 7-day ?severity= filter. */
+  severity: Severity | ""
+  onSeverity: (s: Severity) => void
+  query?: string
 }) {
+  const counts = status?.counts
+  const week: [Severity, string, number, string][] = counts
+    ? [
+        ["critical", "Critical", counts.critical_7d, "bg-critical"],
+        ["high", "High", counts.high_7d, "bg-accent"],
+        ["medium", "Medium", counts.medium_7d, "bg-medium"],
+        ["low", "Low", counts.low_7d, "bg-dim"],
+      ]
+    : []
   const top = Math.max(1, ...active.map((v) => v.items_7d))
+  const peak = Math.max(1, ...week.map(([, , n]) => n))
   return (
-    <Section title="Most active this week">
-      <ul className="mt-2.5">
-        {active.map((v, i) => {
-          const on = vendor === v.slug
-          return (
-            <li key={v.slug} className="-mx-2 flex h-6 items-center justify-between px-2 hover:bg-surface">
-              <button
-                type="button"
-                onClick={() => onVendor(v.slug)}
-                aria-pressed={on}
-                className={cn(
-                  "max-md:tap",
-                  "w-28 shrink-0 truncate text-left outline-none hover:text-fg-2 focus-visible:text-fg-2",
-                  on ? "text-fg-2" : "text-muted",
-                )}
-              >
-                {/* Names take a fixed column so the bars line up; the active one is underlined. */}
-                <span
-                  className={cn(
-                    "relative",
-                    on && "after:absolute after:inset-x-0 after:-bottom-1 after:h-px after:bg-fg",
-                  )}
-                >
-                  {v.name}
-                </span>
-              </button>
-              {/* A thin bar scaled to the most active vendor. */}
-              <span aria-hidden className="mr-3 h-[3px] min-w-6 flex-1 bg-rule">
-                <span
-                  className={cn("block h-full", i === 0 ? "bg-rail-top" : "bg-rail-bar")}
-                  style={{ width: `${(v.items_7d / top) * 100}%` }}
+    <div className="grid gap-x-16 gap-y-8 pt-8 md:pt-10 min-[1200px]:grid-cols-[5fr_4fr]">
+      <section aria-labelledby="trending-title">
+        <StripTitle id="trending-title" title="Trending this week">
+          <Link href={`/vendors${query}`} className="max-md:tap text-[13px] text-muted outline-none hover:text-fg-2 focus-visible:text-fg-2">
+            All vendors
+          </Link>
+        </StripTitle>
+        {active.length > 0 ? (
+          // Phones: one line that scrolls sideways, each name at its full width.
+          <ul className="mt-3 flex gap-5 max-md:-mr-4 max-md:overflow-x-auto max-md:pr-4 max-md:[scrollbar-width:none]">
+            {active.map((v) => (
+              <li key={v.slug} className="shrink-0 grow basis-auto max-md:min-w-24">
+                <StripButton
+                  label={v.name}
+                  n={v.items_7d}
+                  share={v.items_7d / top}
+                  fill="bg-medium"
+                  on={vendor === v.slug}
+                  title={vendor === v.slug ? "Clear the vendor filter" : `Show only ${v.name}`}
+                  onClick={() => onVendor(v.slug)}
                 />
-              </span>
-              <span className="w-6 text-right font-mono text-xs text-dim-text">{v.items_7d}</span>
-            </li>
-          )
-        })}
-        {active.length === 0 && <li className="text-dim-text">No tagged rows this week.</li>}
-      </ul>
-    </Section>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-3 text-[13px] text-dim-text">No tagged rows this week.</p>
+        )}
+      </section>
+      {week.length > 0 && (
+        <section aria-labelledby="severity-title">
+          <StripTitle id="severity-title" title="By severity this week" />
+          <ul className="mt-3 grid grid-cols-4 gap-3 md:gap-5">
+            {week.map(([key, label, n, fill]) => (
+              <li key={key} className="min-w-0">
+                <StripButton
+                  label={label}
+                  n={n}
+                  share={n / peak}
+                  fill={fill}
+                  on={severity === key}
+                  title={severity === key ? "Clear the severity filter" : `Show ${label.toLowerCase()} rows from the last 7 days`}
+                  onClick={n > 0 ? () => onSeverity(key) : undefined}
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  )
+}
+
+function StripTitle({ id, title, children }: { id: string; title: string; children?: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4">
+      <h2 id={id} className="text-[15px] leading-5 font-medium text-fg">
+        {title}
+      </h2>
+      {children}
+    </div>
+  )
+}
+
+function StripButton({
+  label,
+  n,
+  share,
+  fill,
+  on,
+  title,
+  onClick,
+}: {
+  label: string
+  n: number
+  share: number
+  fill: string
+  on: boolean
+  title: string
+  /** None: nothing to show for it, so it is not a button. */
+  onClick?: () => void
+}) {
+  const body = (
+    <>
+      <span className="flex items-baseline justify-between gap-3">
+        <span className={cn("whitespace-nowrap", on ? "text-fg underline underline-offset-4" : "text-muted", onClick && !on && "group-hover:text-fg-2")}>
+          {label}
+        </span>
+        <span className="font-mono text-[15px] text-fg">{n}</span>
+      </span>
+      <span aria-hidden className="mt-2 block h-[3px] bg-rule">
+        <span className={cn("block h-full", fill)} style={{ width: `${share * 100}%` }} />
+      </span>
+    </>
+  )
+  const box = "flex min-h-11 w-full flex-col justify-end text-left text-[13px] leading-5"
+  return onClick ? (
+    <button type="button" onClick={onClick} aria-pressed={on} title={title} className={cn(box, "group outline-none")}>
+      {body}
+    </button>
+  ) : (
+    <span className={box}>{body}</span>
   )
 }
 
@@ -173,14 +246,11 @@ function openRow(itemId: number): boolean {
   return true
 }
 
-/** CISA's catalog additions of the last 7 days, newest first. A CVE with a row on the board links
- * to that row (scrolled to and expanded when it is on this view, else its permalink); any other
- * CVE links to NVD. `query` carries the stack and theme on internal links. */
 const MINI_FILL: Partial<Record<Severity, string>> = {
-  critical: "bg-rail-critical",
-  high: "bg-rail-high",
-  medium: "bg-rail-medium",
-  low: "bg-rail-low",
+  critical: "bg-critical",
+  high: "bg-accent",
+  medium: "bg-medium",
+  low: "bg-dim",
 }
 
 /** CVSS score in mono with a 5-cell bar (one cell per 2 points), colored by severity; an
@@ -188,7 +258,7 @@ const MINI_FILL: Partial<Record<Severity, string>> = {
 function MiniScore({ cvss, severity }: { cvss: number | null; severity: Severity | null }) {
   if (cvss === null) return <span className="w-[62px] shrink-0" />
   const filled = Math.round(cvss / 2)
-  const fill = (severity && MINI_FILL[severity]) || "bg-rail-medium"
+  const fill = (severity && MINI_FILL[severity]) || "bg-medium"
   return (
     <span className="flex w-[62px] shrink-0 items-center justify-end gap-2">
       <span className="font-mono text-xs text-dim-text">{cvss.toFixed(1)}</span>
@@ -201,121 +271,68 @@ function MiniScore({ cvss, severity }: { cvss: number | null; severity: Severity
   )
 }
 
-/** Every CISA catalog addition of the last 7 days, newest first, as many as the header's "N added
- * to KEV this week" (the API returns the whole week): vendor, CVE ID, CVSS with a mini bar (the
- * due date lives in the expanded row). A CVE with a row on the board links to that row (scrolled
- * to and expanded when it is on this view, else its permalink); any other CVE links to NVD.
- * `query` carries the stack and theme on internal links. */
-export function AddedToKev({ kev, query = "" }: { kev: KevRow[]; query?: string }) {
+/** Every CISA catalog addition of the last 7 days by vendor (lib/board.ts), as many as the header's
+ * "N added to KEV this week": vendor, how many, the highest score. The first is open; each opens to
+ * its CVE IDs. A CVE with a row on the board links to that row (scrolled to and expanded when it is
+ * on this view, else its permalink); any other CVE links to NVD. `query` carries the stack and
+ * theme on internal links. */
+export function KevByVendor({ kev, query = "" }: { kev: KevRow[]; query?: string }) {
+  const groups = kevByVendor(kev)
   return (
-    <Section title="Added to KEV this week">
-      <ul className="mt-2.5">
-        {kev.map((k) => {
-          const title = `Added ${k.date_added}${k.product ? ` · ${k.product}` : ""}`
-          // A fixed, left-aligned column (monospace): short IDs (CVE-2026-5430) line up with long ones.
-          const cls = "max-md:tap w-[15ch] shrink-0 text-left font-mono text-xs text-dim-text outline-none hover:text-fg-2 focus-visible:text-fg-2"
-          const itemId = k.item_id
-          return (
-            <li key={k.cve_id} className="-mx-2 flex h-6 items-center gap-3 px-2 hover:bg-surface">
-              <span className="min-w-0 flex-1 truncate text-muted">{k.vendor}</span>
-              {itemId !== null ? (
-                <a
-                  href={`/item/${itemId}${query}`}
-                  title={title}
-                  onClick={(e) => {
-                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
-                    if (openRow(itemId)) e.preventDefault()
-                  }}
-                  className={cls}
-                >
-                  {k.cve_id}
-                </a>
-              ) : (
-                <a
-                  href={`https://nvd.nist.gov/vuln/detail/${k.cve_id}`}
-                  {...EXTERNAL}
-                  title={`${title} · NVD`}
-                  className={cls}
-                >
-                  {k.cve_id}
-                </a>
-              )}
-              <MiniScore cvss={k.cvss} severity={k.severity} />
-            </li>
-          )
-        })}
-        {kev.length === 0 && <li className="text-dim-text">No additions this week.</li>}
-      </ul>
+    <Section title="Newly exploited CVEs" aside={`${kev.length} this week`}>
+      <div className="mt-1.5">
+        {groups.map((g, i) => (
+          <details key={g.vendor} open={i === 0} className="group border-b border-rule">
+            <summary className="flex min-h-9 cursor-pointer list-none items-center gap-3 outline-none hover:bg-surface max-md:min-h-11 [&::-webkit-details-marker]:hidden">
+              <ChevronRight aria-hidden className="size-3 shrink-0 text-chevron group-open:rotate-90" strokeWidth={2} />
+              <span className="min-w-0 flex-1 truncate text-fg-2">{g.vendor}</span>
+              <span className="shrink-0 text-dim-text">
+                {g.rows.length} {g.rows.length === 1 ? "CVE" : "CVEs"}
+              </span>
+              <MiniScore cvss={g.top} severity={g.rows[0].severity} />
+            </summary>
+            <ul className="pb-2 pl-6">
+              {g.rows.map((k) => (
+                <li key={k.cve_id} className="flex min-h-6 items-center justify-between gap-3 max-md:min-h-11">
+                  <KevLink k={k} query={query} />
+                  <span className="shrink-0 font-mono text-xs text-dim-text">{k.cvss?.toFixed(1)}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        ))}
+        {groups.length === 0 && <p className="mt-1 text-dim-text">No additions this week.</p>}
+      </div>
+      <Link href={`/cves${query}`} className="max-md:tap mt-3 inline-block text-muted outline-none hover:text-fg-2 focus-visible:text-fg-2">
+        Every CVE on the board
+      </Link>
     </Section>
   )
 }
 
-export function LastSevenDays({
-  status,
-  severity,
-  onSeverity,
-}: {
-  status: Status | null
-  /** The wire's ?severity= filter; a row click sets it, clicking the active row clears it. */
-  severity: Severity | ""
-  onSeverity: (s: Severity) => void
-}) {
-  const counts = status?.counts
-  const week: [Severity, string, number, string][] = counts
-    ? [
-        ["critical", "Critical", counts.critical_7d, "bg-rail-critical"],
-        ["high", "High", counts.high_7d, "bg-rail-high"],
-        ["medium", "Medium", counts.medium_7d, "bg-rail-medium"],
-        ["low", "Low", counts.low_7d, "bg-rail-low"],
-      ]
-    : []
-  const peak = Math.max(1, ...week.map(([, , n]) => n))
-
+function KevLink({ k, query }: { k: KevRow; query: string }) {
+  const title = `Added ${k.date_added}${k.product ? ` · ${k.product}` : ""}`
+  const cls = "max-md:tap font-mono text-xs text-muted outline-none hover:text-fg focus-visible:text-fg"
+  const itemId = k.item_id
+  if (itemId === null) {
+    return (
+      <a href={`https://nvd.nist.gov/vuln/detail/${k.cve_id}`} {...EXTERNAL} title={`${title} · NVD`} className={cls}>
+        {k.cve_id}
+      </a>
+    )
+  }
   return (
-    <Section title="Last 7 days">
-      <ul className="mt-2.5">
-        {week.map(([key, label, n, fill]) => {
-          const on = severity === key
-          const row = (
-            <>
-              <span className="w-[62px] text-left">
-                <span
-                  className={cn(
-                    "relative",
-                    on ? "text-fg-2" : "text-muted",
-                    n > 0 && !on && "group-hover:text-fg-2",
-                    on && "after:absolute after:inset-x-0 after:-bottom-1 after:h-px after:bg-fg",
-                  )}
-                >
-                  {label}
-                </span>
-              </span>
-              <span className="relative h-[3px] flex-1 bg-rule" aria-hidden>
-                <span className={cn("absolute inset-y-0 left-0", fill)} style={{ width: `${(n / peak) * 100}%` }} />
-              </span>
-              <span className={cn("w-8 text-right font-mono text-xs", key === "critical" && n > 0 ? "text-critical-text" : "text-dim-text")}>{n}</span>
-            </>
-          )
-          return (
-            <li key={key} className="-mx-2 h-6 px-2 hover:bg-surface">
-              {n > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => onSeverity(key)}
-                  aria-pressed={on}
-                  title={on ? "Clear the severity filter" : `Show ${label.toLowerCase()} rows from the last 7 days`}
-                  className="max-md:tap group flex h-full w-full items-center outline-none focus-visible:outline-1 focus-visible:outline-rule"
-                >
-                  {row}
-                </button>
-              ) : (
-                <span className="flex h-full items-center">{row}</span>
-              )}
-            </li>
-          )
-        })}
-      </ul>
-    </Section>
+    <a
+      href={`/item/${itemId}${query}`}
+      title={title}
+      onClick={(e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
+        if (openRow(itemId)) e.preventDefault()
+      }}
+      className={cls}
+    >
+      {k.cve_id}
+    </a>
   )
 }
 

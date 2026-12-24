@@ -197,44 +197,39 @@ export function Nav() {
     </div>
   )
 
-  return (
-    <>
-      {/* Sticky on every page, full width so rows never show beside it. On /wire from 900px it
-          scrolls away with the page header and the condensed bar below takes over. */}
+  if (wirePage) {
+    // The wire opens on the board, which has its own header (components/wire/Board.tsx). From
+    // 900px this condensed bar appears (150ms fade) once the feed's tabs reach the top. Fixed, so
+    // the feed never moves. Its counts and clock are the wire's, put into the slot by a portal. A
+    // labelled region, not a second banner or Main nav.
+    return (
       <div
         data-chrome
         className={cn(
-          // A 1px shadow, not a border, so the nav stays exactly --nav-h tall.
-          "sticky top-0 z-30 bg-bg scrolled:shadow-[0_1px_0_var(--color-rule)]",
-          wirePage && "min-[900px]:static min-[900px]:shadow-none",
+          "invisible fixed inset-x-0 top-0 z-30 h-(--bar-h) border-b border-rule bg-bg opacity-0 transition-[opacity,visibility] duration-150 motion-reduce:transition-none max-[899px]:hidden",
+          "wire-stuck:visible wire-stuck:opacity-100",
         )}
       >
-        <header className="flex h-15 items-center page-frame">
-          {/* .tech is hidden under 640px so the nav still fits on one line on a phone. */}
-          {wordmark("max-sm:hidden")}
-          {links(true)}
-          {status(!ownClock, true)}
-        </header>
-      </div>
-      {wirePage && (
-        // The wire's condensed bar: shown (150ms fade) once the tabs row reaches it, hidden again
-        // at the top. Fixed, so the feed never moves. Its counts and clock are the wire's, put
-        // into the slot by a portal. A labelled region, not a second banner or Main nav.
-        <div
-          data-chrome
-          className={cn(
-            "invisible fixed inset-x-0 top-0 z-30 h-(--bar-h) border-b border-rule bg-bg opacity-0 transition-[opacity,visibility] duration-150 motion-reduce:transition-none max-[899px]:hidden",
-            "wire-stuck:visible wire-stuck:opacity-100",
-          )}
-        >
-          <div role="region" aria-label="Wire summary" className="flex h-full items-center page-frame">
-            {wordmark("hidden")}
-            {links(false)}
-            <div id={CONDENSED_SLOT} className="flex min-w-0 flex-1 items-center justify-between gap-6 pl-8" />
-            {status(false, false)}
-          </div>
+        <div role="region" aria-label="Wire summary" className="wire-frame flex h-full items-center page-frame">
+          {wordmark("hidden")}
+          {links(false)}
+          <div id={CONDENSED_SLOT} className="flex min-w-0 flex-1 items-center justify-between gap-6 pl-8" />
+          {status(false, false)}
         </div>
-      )}
-    </>
+      </div>
+    )
+  }
+
+  return (
+    // Sticky, full width so rows never show beside it. A 1px shadow, not a border, so the nav stays
+    // exactly --nav-h tall.
+    <div data-chrome className="sticky top-0 z-30 bg-bg scrolled:shadow-[0_1px_0_var(--color-rule)]">
+      <header className="flex h-15 items-center page-frame">
+        {/* .tech is hidden under 640px so the nav still fits on one line on a phone. */}
+        {wordmark("max-sm:hidden")}
+        {links(true)}
+        {status(!ownClock, true)}
+      </header>
+    </div>
   )
 }

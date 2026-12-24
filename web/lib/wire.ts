@@ -1,7 +1,7 @@
 // Shared by the /wire server page and the client board (plain values cannot cross the
 // "use client" boundary, so they live here).
 
-import type { ElsewhereItem, FeedPage, FeedQuery, KevRow, ServicesOut, Severity, Status, Tab, VendorOut } from "@/lib/api"
+import type { ElsewhereItem, FeedItem, FeedPage, FeedQuery, KevRow, ServicesOut, Severity, Status, Tab, VendorOut } from "@/lib/api"
 
 /** "stack" is the My stack tab: every category, only the viewer's vendors. "elsewhere" lists
  * the Elsewhere stream (policy, privacy, courts) of the last 7 days instead of the feed. */
@@ -23,7 +23,23 @@ export function parseSeverity(raw: string | undefined): Severity | "" {
   return SEVERITIES.find((s) => s === raw) ?? ""
 }
 
+/** The board's rows (components/wire/useBoard.ts), read apart from the feed's filters. */
+export interface BoardData {
+  /** When they were read, ms. */
+  at: number
+  /** Critical, KEV and exploited rows with an event in the last 48 hours. */
+  pinned: FeedItem[]
+  /** The newest KEV rows: those whose CISA date is still ahead stay up past 48 hours. */
+  kev: FeedItem[]
+  /** The newest rows of everything: the Latest column and the 24-hour trace. */
+  latest: FeedItem[]
+}
+
+/** In BoardData's order: pinned, kev, latest. */
+export const boardQueries = (): FeedQuery[] => [{ pinned: true, limit: 50 }, { tab: "kev", limit: 50 }, { limit: 100 }]
+
 export interface WireData {
+  board: BoardData
   filters: Filters
   feed: FeedPage
   status: Status | null
@@ -39,6 +55,11 @@ export interface WireData {
 }
 
 export const DAY_MS = 24 * 3600 * 1000
+
+export const NO_FILTERS: Filters = { tab: "all", vendor: "", q: "", severity: "", window: "" }
+
+/** Whether the feed is narrowed: such a link opens at the stories, not on the board. */
+export const isFiltered = (f: Filters) => f.tab !== "all" || !!(f.vendor || f.q || f.severity)
 
 /** API query for the wire's filters. My stack is the All tab narrowed to the stack's vendors. */
 export function feedQuery(f: Filters, stack: string[]): FeedQuery {

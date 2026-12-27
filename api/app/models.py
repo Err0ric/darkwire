@@ -129,6 +129,9 @@ class Cve(Base):
     kev: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     kev_added_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     kev_due_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Listed as exploited by a source other than CISA ("ENISA", app/exploited.py), KEV or not.
+    exploited_source: Mapped[str | None] = mapped_column(String(32))
+    exploited_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     nvd_raw: Mapped[dict | None] = mapped_column(JSONB)
     # When NVD was last fetched for this CVE (also set when NVD has no record yet).
     fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -298,6 +301,16 @@ class KevEntry(Base):
     date_added: Mapped[date] = mapped_column(Date, index=True)
     due_date: Mapped[date | None] = mapped_column(Date)
     ransomware: Mapped[str | None] = mapped_column(String(32))  # Known / Unknown
+
+
+class ExploitedEntry(Base):
+    """CVEs a source other than CISA lists as exploited, the whole list (app/exploited.py)."""
+
+    __tablename__ = "exploited_entries"
+
+    cve_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    source: Mapped[str] = mapped_column(String(32), primary_key=True)  # ENISA
+    date_added: Mapped[date] = mapped_column(Date)
 
 
 class JobState(Base):

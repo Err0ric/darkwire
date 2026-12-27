@@ -9,16 +9,18 @@ import { BAR_FILL, Expanded, PATCH, type Detail } from "@/components/FeedRow"
 import { PAGE_COUNTS } from "@/components/PageHeader"
 import { Input } from "@/components/ui/input"
 import { getItem, type CveRow } from "@/lib/api"
-import type { CveFilters, Fix, Sev } from "@/lib/cve-filters"
+import { exploitRank, type CveFilters, type Fix, type Sev } from "@/lib/cve-filters"
 import { useNow } from "@/lib/time"
 import { shouldToggle } from "@/lib/toggle"
 
 // /cves: every CVE on the board. Search plus combinable filter chips, both mirrored in the URL
-// (?kev=1&sev=critical,high&fix=none&q=citrix). Default order: KEV first, then CVSS, then newest;
-// a header click sorts by that column (the default order breaks ties). A row click expands the
-// wire's expanded row in place; the CVE ID is the /cve/[id] permalink.
+// (?kev=1&exploited=1&sev=critical,high&fix=none&q=citrix). "Exploited" is KEV or on ENISA's list.
+// Default order: KEV first, then exploited, then CVSS, then newest; a header click sorts by that
+// column (the default order breaks ties). A row click expands the wire's expanded row in place;
+// the CVE ID is the /cve/[id] permalink. Under 768px each row is one full-width cell (PhoneCell)
+// with every value in it, so nothing scrolls sideways, and a Sort menu stands in for the headers.
 
-type Key = "cve" | "vendor" | "cvss" | "epss" | "kev" | "patch" | "published"
+type Key = "cve" | "vendor" | "cvss" | "epss" | "exploited" | "patch" | "published"
 const SEV_CHIPS: [Sev, string][] = [
   ["critical", "Critical"],
   ["high", "High"],
@@ -32,6 +34,7 @@ function syncUrl(f: CveFilters) {
   const url = new URL(window.location.href)
   const set = (k: string, v: string) => (v ? url.searchParams.set(k, v) : url.searchParams.delete(k))
   set("kev", f.kev ? "1" : "")
+  set("exploited", f.exploited ? "1" : "")
   set("sev", f.sev.join(","))
   set("fix", f.fix.join(","))
   set("q", f.q.trim())
@@ -40,6 +43,7 @@ function syncUrl(f: CveFilters) {
 
 function matches(r: CveRow, f: CveFilters): boolean {
   if (f.kev && !r.kev) return false
+  if (f.exploited && !exploitRank(r)) return false
   if (f.sev.length && !(r.severity && (f.sev as string[]).includes(r.severity))) return false
   if (f.fix.length) {
     const has = r.patch_status === "patched"
@@ -65,20 +69,20 @@ const VALUE: Record<Key, (r: CveRow) => string | number | null> = {
   vendor: (r) => [r.vendor_name, r.product].filter(Boolean).join(" ").toLowerCase() || null,
   cvss: (r) => r.cvss,
   epss: (r) => r.epss,
-  kev: (r) => (r.kev ? 1 : 0),
+  exploited: exploitRank,
   patch: (r) => (r.patch_status ? PATCH_RANK[r.patch_status] : null),
   published: (r) => (r.published_at ? Date.parse(r.published_at) : null),
 }
 
 // Text columns start ascending; numbers and dates start with the biggest / newest.
 const FIRST_ORDER: Record<Key, "asc" | "desc"> = {
-  cve: "desc", vendor: "asc", cvss: "desc", epss: "desc", kev: "desc", patch: "asc", published: "desc",
+  cve: "desc", vendor: "asc", cvss: "desc", epss: "desc", exploited: "desc", patch: "asc", published: "desc",
 }
 
-/** KEV first, then CVSS descending, then newest. */
+/** KEV first, then exploited per another source, then CVSS descending, then newest. */
 function byDefault(a: CveRow, b: CveRow): number {
   return (
-    Number(b.kev) - Number(a.kev) ||
+    exploitRank(b) - exploitRank(a) ||
     (b.cvss ?? -1) - (a.cvss ?? -1) ||
     (VALUE.published(b) as number | null ?? 0) - (VALUE.published(a) as number | null ?? 0)
   )
@@ -89,9 +93,18 @@ const COLUMNS: { key: Key; label: string; width?: string }[] = [
   { key: "cve", label: "CVE / Description" },
   { key: "cvss", label: "CVSS", width: "w-[124px]" },
   { key: "epss", label: "EPSS", width: "w-[72px]" },
-  { key: "kev", label: "KEV", width: "w-[52px]" },
+  { key: "exploited", label: "Exploited", width: "w-[104px]" },
   { key: "patch", label: "Patch", width: "w-[180px]" },
   { key: "published", label: "Published", width: "w-[96px]" },
+]
+
+// The phone's Sort menu, each in its column's first order.
+const PHONE_SORTS: [Key, string][] = [
+  ["cvss", "CVSS, highest first"],
+  ["epss", "EPSS, highest first"],
+  ["published", "Newest first"],
+  ["vendor", "Vendor, A to Z"],
+  ["patch", "Fix available first"],
 ]
 
 // Cells: the first and last get the gutter, so an expanded band runs 16px / 24px past the text.
@@ -117,7 +130,7 @@ export function CveTable({ rows, initial }: { rows: CveRow[]; initial: CveFilter
     })
   }, [rows, filters, sort])
 
-  const filtered = filters.kev || filters.sev.length > 0 || filters.fix.length > 0 || filters.q.trim() !== ""
+  const filtered = filters.kev || filters.exploited || filters.sev.length > 0 || filters.fix.length > 0 || filters.q.trim() !== ""
 
   function apply(next: Partial<CveFilters>) {
     const f = { ...filters, ...next }
@@ -152,7 +165,7 @@ export function CveTable({ rows, initial }: { rows: CveRow[]; initial: CveFilter
         ) : (
           <span className="text-fg">{rows.length}</span>
         )}{" "}
-        CVEs on the board · CVSS from NVD, EPSS from FIRST, KEV from CISA
+        CVEs on the board · CVSS from NVD, EPSS from FIRST, KEV from CISA, exploited from ENISA
       </p>
 
       <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 md:mt-8">
@@ -169,6 +182,9 @@ export function CveTable({ rows, initial }: { rows: CveRow[]; initial: CveFilter
           <Chip on={filters.kev} onClick={() => apply({ kev: !filters.kev })}>
             KEV only
           </Chip>
+          <Chip on={filters.exploited} onClick={() => apply({ exploited: !filters.exploited })}>
+            Exploited
+          </Chip>
           {SEV_CHIPS.map(([v, label]) => (
             <Chip key={v} on={filters.sev.includes(v)} onClick={() => apply({ sev: flip(filters.sev, v) })}>
               {label}
@@ -180,11 +196,32 @@ export function CveTable({ rows, initial }: { rows: CveRow[]; initial: CveFilter
             </Chip>
           ))}
         </div>
+        <label className="flex w-full items-center gap-3 text-[13px] text-muted md:hidden">
+          Sort
+          <span className="relative min-w-0 flex-1">
+            <select
+              value={sort?.key ?? ""}
+              onChange={(e) => {
+                const key = PHONE_SORTS.find(([k]) => k === e.target.value)?.[0]
+                setSort(key ? { key, order: FIRST_ORDER[key] } : null)
+              }}
+              className="h-11 w-full appearance-none rounded-control border border-rule bg-bg pr-9 pl-3 text-base text-fg outline-none focus-visible:border-muted"
+            >
+              <option value="">Exploited first, then CVSS</option>
+              {PHONE_SORTS.map(([k, label]) => (
+                <option key={k} value={k}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <ChevronDown aria-hidden className="pointer-events-none absolute top-1/2 right-3 size-3 -translate-y-1/2 text-muted" />
+          </span>
+        </label>
       </div>
 
-      <div className="-mx-4 mt-5 overflow-x-auto md:-mx-6">
-        <table className="w-full min-w-[1060px] table-fixed border-collapse text-left">
-          <thead>
+      <div className="-mx-4 mt-5 md:-mx-6 md:overflow-x-auto">
+        <table className="w-full table-fixed border-collapse text-left max-md:border-t max-md:border-rule md:min-w-[1112px]">
+          <thead className="max-md:hidden">
             <tr className="border-b border-rule">
               {COLUMNS.map((c) => (
                 <th
@@ -288,16 +325,20 @@ function Row({ row: r, expanded, onToggle }: { row: CveRow; expanded: boolean; o
       tabIndex={clickable ? 0 : undefined}
       className={cn("h-12 text-[13px] hover:bg-surface", clickable && "cursor-pointer", expanded ? "bg-surface" : "border-b border-hairline")}
     >
-      <td className={cn(CELL, "py-2")} title={[r.vendor_name, r.product].filter(Boolean).join(" · ") || undefined}>
+      <td colSpan={COLUMNS.length} className="px-4 py-3 md:hidden">
+        <PhoneCell row={r} state={clickable ? (expanded ? "Expanded. " : "Collapsed. ") : null} now={now} />
+      </td>
+      {/* Not the first cell any more, so it takes the gutter itself. */}
+      <td className={cn(CELL, "py-2 max-md:hidden md:pl-6")} title={[r.vendor_name, r.product].filter(Boolean).join(" · ") || undefined}>
         {/* A table row cannot carry aria-expanded (only in a treegrid): the state is read here. */}
         {clickable && <span className="sr-only">{expanded ? "Expanded. " : "Collapsed. "}</span>}
         <span className="block truncate leading-4 text-fg">{r.vendor_name}</span>
         <span className="mt-0.5 block truncate text-xs leading-4 text-muted">{r.product}</span>
       </td>
-      <td className={cn(CELL, "py-2")}>
+      <td className={cn(CELL, "py-2 max-md:hidden")}>
         <Link
           href={`/cve/${r.id}`}
-          className="max-md:tap block font-mono text-xs leading-4 text-fg-2 outline-none hover:text-fg focus-visible:text-fg"
+          className="block font-mono text-xs leading-4 text-fg-2 outline-none hover:text-fg focus-visible:text-fg"
         >
           {r.id}
         </Link>
@@ -305,32 +346,95 @@ function Row({ row: r, expanded, onToggle }: { row: CveRow; expanded: boolean; o
           {r.description}
         </span>
       </td>
-      <td className={CELL}>
-        {r.cvss !== null && (
-          <span className="flex items-center gap-3">
-            <span className={cn("w-9 font-mono text-[15px] font-medium", r.cvss >= 7 ? "text-fg" : "text-fg-2")}>
-              {r.cvss.toFixed(1)}
-            </span>
-            <CvssBar row={r} />
-          </span>
-        )}
+      <td className={cn(CELL, "max-md:hidden")}>
+        <Cvss row={r} />
       </td>
-      <td className={cn(CELL, "font-mono text-xs")}>
-        {r.epss !== null && (
-          <span className={r.epss < 0.01 ? "text-dim-text" : r.epss > 0.1 ? "text-fg" : "text-fg-2"}>
-            {(r.epss * 100).toFixed(1)}%
-          </span>
-        )}
+      <td className={cn(CELL, "font-mono text-xs max-md:hidden")}>
+        <Epss value={r.epss} />
       </td>
-      <td className={cn(CELL, "font-mono text-xs")}>{r.kev && <span className="text-critical-text">KEV</span>}</td>
-      <td className={cn(CELL, "font-mono text-xs whitespace-nowrap")}>
+      <td className={cn(CELL, "font-mono text-xs max-md:hidden")}>
+        <ExploitMark row={r} />
+      </td>
+      <td className={cn(CELL, "font-mono text-xs whitespace-nowrap max-md:hidden")}>
         <PatchCell status={r.patch_status} />
       </td>
-      <td className={cn(CELL, "font-mono text-xs whitespace-nowrap text-muted")}>
-        {r.published_at && now !== null && <time dateTime={r.published_at}>{shortDate(r.published_at, now)}</time>}
+      <td className={cn(CELL, "font-mono text-xs whitespace-nowrap text-muted max-md:hidden")}>
+        <Published at={r.published_at} now={now} />
       </td>
     </tr>
   )
+}
+
+/** A phone row: vendor and date, the CVE, then the score line and a quiet line with the rest. */
+function PhoneCell({ row: r, state, now }: { row: CveRow; state: string | null; now: number | null }) {
+  const name = [r.vendor_name, r.product].filter(Boolean).join(" · ")
+  return (
+    <>
+      {state && <span className="sr-only">{state}</span>}
+      <span className="flex items-baseline gap-4 leading-4">
+        <span className="min-w-0 flex-1 truncate text-fg">{name}</span>
+        <span className="shrink-0 font-mono text-xs text-muted">
+          <Published at={r.published_at} now={now} />
+        </span>
+      </span>
+      <Link
+        href={`/cve/${r.id}`}
+        className="tap mt-1.5 inline-block font-mono text-xs leading-4 text-fg-2 outline-none hover:text-fg focus-visible:text-fg"
+      >
+        {r.id}
+      </Link>
+      {r.description && <span className="mt-1 line-clamp-2 text-[13px] leading-[18px] text-fg-2">{r.description}</span>}
+      {(r.cvss !== null || exploitRank(r) > 0) && (
+        <span className="mt-2 flex items-center gap-4 font-mono text-xs">
+          <Cvss row={r} />
+          <ExploitMark row={r} />
+        </span>
+      )}
+      {(r.epss !== null || r.patch_status) && (
+        <span className="mt-1.5 flex items-center gap-4 font-mono text-xs leading-4 whitespace-nowrap">
+          {r.epss !== null && (
+            <span className="text-muted">
+              EPSS <Epss value={r.epss} />
+            </span>
+          )}
+          <PatchCell status={r.patch_status} />
+        </span>
+      )}
+    </>
+  )
+}
+
+function Cvss({ row: r }: { row: CveRow }) {
+  if (r.cvss === null) return null
+  return (
+    <span className="flex items-center gap-3">
+      <span className={cn("w-9 font-mono text-[15px] font-medium", r.cvss >= 7 ? "text-fg" : "text-fg-2")}>{r.cvss.toFixed(1)}</span>
+      <CvssBar row={r} />
+    </span>
+  )
+}
+
+/** KEV when CISA lists it, else EXPLOITED when another source does (named on hover and in the open row). */
+function ExploitMark({ row: r }: { row: CveRow }) {
+  const rank = exploitRank(r)
+  if (!rank) return null
+  return (
+    <span className="text-critical-text" title={rank === 1 ? `Exploited per ${r.exploited_source}, not in CISA's KEV` : undefined}>
+      {rank === 2 ? "KEV" : "EXPLOITED"}
+    </span>
+  )
+}
+
+function Epss({ value }: { value: number | null }) {
+  if (value === null) return null
+  return (
+    <span className={value < 0.01 ? "text-dim-text" : value > 0.1 ? "text-fg" : "text-fg-2"}>{(value * 100).toFixed(1)}%</span>
+  )
+}
+
+function Published({ at, now }: { at: string | null; now: number | null }) {
+  if (!at || now === null) return null
+  return <time dateTime={at}>{shortDate(at, now)}</time>
 }
 
 function CvssBar({ row: r }: { row: CveRow }) {

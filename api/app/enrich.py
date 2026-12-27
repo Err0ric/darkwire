@@ -1,5 +1,5 @@
-"""Enrichment pass: KEV (hourly), NVD (new CVEs + change feed), EPSS (daily), then roll the
-results up onto items. Runs on its own schedule, separate from RSS ingest."""
+"""Enrichment pass: KEV (hourly), ENISA's exploited list, NVD (new CVEs + change feed), EPSS
+(daily), then roll the results up onto items. Runs on its own schedule, separate from RSS ingest."""
 
 import logging
 from collections import defaultdict
@@ -10,7 +10,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app import advisories, article_cves, cve_facts, dedupe, epss, events, facts_backfill, ics, kev, maintenance, nvd, summaries, topics
+from app import advisories, article_cves, cve_facts, dedupe, epss, events, exploited, facts_backfill, ics, kev, maintenance, nvd, summaries, topics
 from app.config import get_settings
 from app.db import SessionLocal
 from app.models import Cve, Item, ItemCve, KevEntry, MsrcUpdate, PatchStatus, Stream
@@ -145,6 +145,7 @@ async def run_enrich() -> None:
         client_nvd = nvd.Nvd(client)
         steps = [
             ("kev", lambda: kev.refresh(session, client)),
+            ("exploited", lambda: exploited.refresh(session, client)),
             ("nvd_new", lambda: nvd.fetch_new(session, client_nvd)),
             ("nvd_changed", lambda: nvd.sync_changes(session, client_nvd)),
             ("nvd_reparse", lambda: nvd.reparse_if_changed(session)),
@@ -159,6 +160,7 @@ async def run_enrich() -> None:
                 counts[name] = None
         try:
             await apply_kev(session)
+            await exploited.apply(session)
             counts["escalated"] = await roll_up(session)
         except Exception:
             log.exception("enrich: roll-up failed")

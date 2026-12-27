@@ -48,7 +48,7 @@ export function whatToDo(d: ItemDetail): Todo | null {
   return todo.fixed.length || todo.fixedPerArticle || todo.workaround || todo.workaroundUrl || todo.kevDue ? todo : null
 }
 
-/** KEV dates are calendar dates stored at midnight UTC; show them in UTC so they never shift a day. */
+/** KEV and ENISA dates are calendar dates stored at midnight UTC; show them in UTC so they never shift a day. */
 export const kevDate = (d: Date) => d.toLocaleDateString([], { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" })
 
 const SEVERITY_WORD: Record<string, string> = { critical: "Critical", high: "High", medium: "Medium", low: "Low" }
@@ -60,6 +60,7 @@ export function ticketText(d: ItemDetail): string {
     const facts = [d.cve_id]
     if (d.cvss !== null) facts.push(`CVSS ${d.cvss.toFixed(1)}${d.severity && SEVERITY_WORD[d.severity] ? ` ${SEVERITY_WORD[d.severity]}` : ""}`)
     if (d.kev) facts.push("CISA KEV")
+    else if (d.cve?.exploited_source) facts.push(`Exploited (${d.cve.exploited_source})`)
     lines.push(facts.join(" · "))
   }
   const affected = d.cve?.affected ?? d.msrc?.product

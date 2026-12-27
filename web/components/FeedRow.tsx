@@ -544,6 +544,7 @@ export function Expanded({ item, detail }: { item: FeedItem; detail: Detail }) {
         affected={affectedText ? { text: affectedText, perArticle: false } : affectedPerArticle ? { text: affectedPerArticle, perArticle: true } : null}
         kev={kev}
         exploited={!!d && item.exploited}
+        listed={cve?.exploited_source ? { by: cve.exploited_source, since: cve.exploited_since ?? null } : null}
       />
 
       {(chips.length > 0 || metrics.length > 0) && (
@@ -588,23 +589,26 @@ export function Expanded({ item, detail }: { item: FeedItem; detail: Detail }) {
   )
 }
 
-/** Affected, Fixed, KEV (or Exploited), Workaround, in that order: vendor, NVD and CISA data
- * first, the articles' own words only as a fallback, labeled "per article". Values share one
+/** Affected, Fixed, KEV, Exploited (when another source lists it, or a headline says so and no CVE
+ * is known), Workaround, in that order: vendor, NVD and CISA data first, the articles' own words only as a fallback, labeled "per article". Values share one
  * size; KEV "yes" is red. */
 function Facts({
   todo,
   affected,
   kev,
   exploited,
+  listed,
 }: {
   todo: Todo | null
   affected: { text: string; perArticle: boolean } | null
   kev: "yes" | "no" | null
   exploited: boolean
+  /** Listed as exploited by a source other than CISA. */
+  listed: { by: string; since: string | null } | null
 }) {
   const fixed = todo && (todo.fixed.length > 0 || todo.fixedPerArticle)
   const workaround = todo && (todo.workaround || todo.workaroundUrl)
-  if (!affected && !fixed && !kev && !exploited && !workaround) return null
+  if (!affected && !fixed && !kev && !exploited && !listed && !workaround) return null
   return (
     <section aria-label="Affected and fixed" className="max-w-[720px]">
       <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1.5 text-[13px] leading-5">
@@ -669,18 +673,32 @@ function Facts({
               )}
             </dd>
           </>
-        ) : exploited ? (
-          <>
-            <dt className="text-muted">Exploited</dt>
-            <dd className="min-w-0 text-critical-text">yes</dd>
-          </>
         ) : (
-          kev === "no" && (
+          kev === "no" &&
+          !exploited && (
             <>
               <dt className="text-muted">KEV</dt>
               <dd className="min-w-0 text-muted">no</dd>
             </>
           )
+        )}
+        {kev !== "yes" && (listed || exploited) && (
+          <>
+            <dt className="text-muted">Exploited</dt>
+            <dd className="min-w-0">
+              <span className="text-critical-text">yes</span>
+              {listed && (
+                <span className="ml-3 text-muted">
+                  per {listed.by}
+                  {listed.since && (
+                    <>
+                      , listed <time dateTime={listed.since.slice(0, 10)} className="font-mono text-fg">{kevDate(new Date(listed.since))}</time>
+                    </>
+                  )}
+                </span>
+              )}
+            </dd>
+          </>
         )}
         {todo && workaround && (
           <>

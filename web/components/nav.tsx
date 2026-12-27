@@ -13,10 +13,20 @@ import { utcHHMM } from "@/lib/clock"
 import { usePrefs } from "@/lib/prefs"
 import { minutesSinceSync, syncState } from "@/lib/sync"
 
+// The tabs sit together next to the wordmark on every page, in the order of the wire's own header
+// (WireHead.tsx), so they are where people last saw them. Services comes last (NavServices).
 const LINKS = [
   { href: "/wire", label: "Wire" },
   { href: "/vendors", label: "Vendors" },
+  { href: "/cves", label: "CVEs" },
 ]
+
+/** WIRE, the primary link: a small outlined button in OPEN WIRE's style. The wire's own header uses it too. */
+export const wireTab = (active: boolean) =>
+  cn(
+    "rounded-control border px-1.5 py-1 font-mono text-xs font-medium tracking-[0.06em] focus-visible:border-critical sm:px-2.5",
+    active ? "border-critical text-fg" : "border-accent/60 text-fg-2 hover:border-critical",
+  )
 
 /** Where the wire puts its compact counts and clock inside the condensed bar (a portal). */
 export const CONDENSED_SLOT = "wire-condensed-slot"
@@ -80,7 +90,6 @@ export function Nav() {
   const dot = syncState(sync.status, sync.failing || sync.unreachable, now)
   const ownClock = OWN_CLOCK.has(pathname)
   const wirePage = pathname === "/wire"
-  const cvesActive = pathname === "/cves" || pathname.startsWith("/cve/")
   const label = sync.unreachable
     ? "Feed unreachable · retrying"
     : sync.failing
@@ -121,8 +130,11 @@ export function Nav() {
     return (
       <Tag aria-label={landmark ? "Main" : undefined} className="flex min-w-0 items-center gap-2.5 sm:gap-6">
         {LINKS.map(({ href, label }) => {
-          const active = pathname === href || pathname.startsWith(`${href}/`)
-          // Wire is the primary link: a small outlined button in OPEN WIRE's style.
+          const active =
+            pathname === href ||
+            pathname.startsWith(`${href}/`) ||
+            (href === "/vendors" && pathname.startsWith("/vendor/")) ||
+            (href === "/cves" && pathname.startsWith("/cve/"))
           const wire = href === "/wire"
           return (
             <Link
@@ -133,10 +145,7 @@ export function Nav() {
                 "max-md:tap",
                 "leading-none outline-none",
                 wire
-                  ? cn(
-                      "rounded-control border px-1.5 py-1 font-mono text-xs font-medium tracking-[0.06em] focus-visible:border-critical sm:px-2.5",
-                      active ? "border-critical text-fg" : "border-accent/60 text-fg-2 hover:border-critical",
-                    )
+                  ? wireTab(active)
                   : cn(
                       "text-[13px] focus-visible:text-fg sm:text-[15px]",
                       active ? "text-fg" : "text-muted hover:text-fg-2",
@@ -147,41 +156,24 @@ export function Nav() {
             </Link>
           )
         })}
+        <NavServices />
       </Tag>
     )
   }
 
   const status = (utc: boolean, main: boolean) => (
     // main: the nav proper (its Synced line is the live region); else the condensed bar, which
-    // drops Synced under 1400px to fit one line.
-    <div className="ml-auto flex shrink-0 items-center gap-3 pl-5 sm:gap-4">
-      <NavServices />
-      {/* CVEs is a quiet link at the start of the status group. On / and /wire (their own
-          clocks show UTC) there is no UTC slot, so CVEs sits right next to "Synced". */}
-      <Link
-        href={`/cves${query()}`}
-        aria-current={cvesActive ? "page" : undefined}
-        className={cn(
-          "max-md:tap",
-          "text-[13px] leading-none outline-none focus-visible:text-fg sm:text-[15px]",
-          cvesActive ? "text-fg" : "text-muted hover:text-fg-2",
-        )}
-      >
-        CVEs
-      </Link>
+    // drops Synced under 1400px to fit one line, and all of this under 900px (the wire's footer has
+    // the theme picker there).
+    <div className={cn("ml-auto flex shrink-0 items-center gap-3 pl-5 sm:gap-4", !main && "max-[899px]:hidden")}>
       {utc && (
-        <>
-          <span aria-hidden className="-mx-1.5 hidden text-xs text-dim-text min-[1200px]:block">
-            ·
-          </span>
-          <time
-            dateTime={now !== null ? new Date(now).toISOString() : undefined}
-            title="Coordinated Universal Time"
-            className="hidden w-[70px] font-mono text-xs leading-none text-dim-text min-[1200px]:block"
-          >
-            {now !== null ? `${utcHHMM(new Date(now))} UTC` : ""}
-          </time>
-        </>
+        <time
+          dateTime={now !== null ? new Date(now).toISOString() : undefined}
+          title="Coordinated Universal Time"
+          className="hidden w-[70px] font-mono text-xs leading-none text-dim-text min-[1200px]:block"
+        >
+          {now !== null ? `${utcHHMM(new Date(now))} UTC` : ""}
+        </time>
       )}
       <p
         className={cn(
@@ -198,22 +190,22 @@ export function Nav() {
   )
 
   if (wirePage) {
-    // The wire has its own header (components/wire/WireHead.tsx), which scrolls away. From
-    // 900px this condensed bar appears (150ms fade) once the feed's tabs reach the top. Fixed, so
-    // the feed never moves. Its counts and clock are the wire's, put into the slot by a portal. A
-    // labelled region, not a second banner or Main nav.
+    // The wire has its own header (components/wire/WireHead.tsx), which scrolls away. This
+    // condensed bar appears (150ms fade) once the feed's tabs reach the top. Fixed, so the feed
+    // never moves. Its counts and clock are the wire's, put into the slot by a portal; under 900px
+    // it holds the wordmark and the links only. A labelled region, not a second banner or Main nav.
     return (
       <div
         data-chrome
         className={cn(
-          "invisible fixed inset-x-0 top-0 z-30 h-(--bar-h) border-b border-rule bg-bg opacity-0 transition-[opacity,visibility] duration-150 motion-reduce:transition-none max-[899px]:hidden",
+          "invisible fixed inset-x-0 top-0 z-30 h-(--bar-h) border-b border-rule bg-bg opacity-0 transition-[opacity,visibility] duration-150 motion-reduce:transition-none",
           "wire-stuck:visible wire-stuck:opacity-100",
         )}
       >
         <div role="region" aria-label="Wire summary" className="wire-frame flex h-full items-center page-frame">
           {wordmark("hidden")}
           {links(false)}
-          <div id={CONDENSED_SLOT} className="flex min-w-0 flex-1 items-center justify-between gap-6 pl-8" />
+          <div id={CONDENSED_SLOT} className="flex min-w-0 flex-1 items-center justify-between gap-6 pl-8 max-[899px]:hidden" />
           {status(false, false)}
         </div>
       </div>

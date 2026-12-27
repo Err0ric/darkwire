@@ -444,7 +444,7 @@ export function WireBoard({ initial }: { initial: WireData }) {
   const tabs: [WireTab, string][] = stack.length ? [["stack", "My stack"], ...TABS] : TABS
 
   return (
-    <main className="flex-1 [--nav-h:0px]">
+    <main className="flex-1">
       {/* The header and strip, then the tabs across the whole frame, then the feed. Under 1024px, or on
           any portrait screen, the rail stacks under the feed; landscape from 1024px (wire2) it stands
           beside it, level with the first story, and keeps its place as the feed scrolls. */}
@@ -497,7 +497,7 @@ export function WireBoard({ initial }: { initial: WireData }) {
 
         {/* Tabs and filters share a line only when the window is wide enough for both; My stack adds a
             tab, so the split moves out. */}
-        <div ref={stuckMarker} id={STORIES} className="mt-3 min-[900px]:scroll-mt-[calc(var(--bar-h)-1px)]" />
+        <div ref={stuckMarker} id={STORIES} className="mt-3 scroll-mt-[calc(var(--bar-h)-1px)]" />
         {/* From 900px the tabs row sticks under the condensed bar; phones keep the space. */}
         <div
           ref={tabsRow}
@@ -576,7 +576,7 @@ export function WireBoard({ initial }: { initial: WireData }) {
         {(alert || pending.length > 0) && (
           // Pinned under the tabs while scrolled; nothing above the viewer moves until asked. A new
           // critical takes the place of the count.
-          <div role="status" className="sticky top-[calc(var(--nav-h)+4px)] z-10 flex h-0 justify-center min-[900px]:top-[calc(var(--bar-h)+var(--tabs-h)+4px)]">
+          <div role="status" className="sticky top-[calc(var(--bar-h)+4px)] z-10 flex h-0 justify-center min-[900px]:top-[calc(var(--bar-h)+var(--tabs-h)+4px)]">
             {alert ? (
               <button
                 type="button"
@@ -627,7 +627,7 @@ export function WireBoard({ initial }: { initial: WireData }) {
                             role="separator"
                             aria-label={`${g.name}, ${g.items.length} rows`}
                             className={cn(
-                              "sticky top-(--nav-h) z-[5] flex items-center border-t bg-bg py-2.5 text-[13px] leading-5 min-[900px]:top-[calc(var(--bar-h)+var(--tabs-h))]",
+                              "sticky top-(--bar-h) z-[5] flex items-center border-t bg-bg py-2.5 text-[13px] leading-5 min-[900px]:top-[calc(var(--bar-h)+var(--tabs-h))]",
                               // Solid across the feed and the gutters an open row's band reaches into,
                               // with a rule under it, so rows scroll cleanly beneath the label.
                               "-mx-4 border-b border-b-rule px-4 md:-mx-6 md:px-6",
@@ -711,7 +711,7 @@ export function WireBoard({ initial }: { initial: WireData }) {
           <SiteFooter className="min-w-0 flex-1">
             <SourcesLine status={status} />
           </SiteFooter>
-          {/* Under 900px there is no condensed bar, so the theme picker is here. */}
+          {/* Under 900px the condensed bar has no room for the theme picker, so it is here. */}
           <div className="min-[900px]:hidden">
             <ThemePicker />
           </div>

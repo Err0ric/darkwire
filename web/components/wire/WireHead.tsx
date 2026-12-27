@@ -1,7 +1,9 @@
 "use client"
 
 import Link from "next/link"
+import { cn } from "cn"
 
+import { wireTab } from "@/components/nav"
 import { Wordmark } from "@/components/Wordmark"
 import type { useBoard } from "@/components/wire/useBoard"
 import type { Status } from "@/lib/api"
@@ -16,9 +18,9 @@ const LINKS = [
   { href: "/services", label: "Services" },
 ] as const
 
-/** The wire's own header, in place of the nav: wordmark, the other pages, today's counts, and the
- * clock with the date. It scrolls away; from 900px the condensed bar (components/nav.tsx) takes over
- * once the tabs reach the top. */
+/** The wire's own header, in place of the nav: wordmark, the same tabs as the nav, today's counts, and the
+ * clock with the date. It scrolls away; the condensed bar (components/nav.tsx) takes over once the
+ * feed's tabs reach the top. */
 export function WireHead({ board, status }: { board: ReturnType<typeof useBoard>; status: Status | null }) {
   const prefs = usePrefs()
   const { latest, now, local, failed } = board
@@ -29,7 +31,11 @@ export function WireHead({ board, status }: { board: ReturnType<typeof useBoard>
       <Link href={`/${prefs.query()}`} aria-label="darkwire.tech" className="max-md:tap outline-none">
         <Wordmark state={status || failed ? syncState(status, failed, now) : null} className="text-[22px] md:text-[26px]" techClassName="text-[0.7em]" />
       </Link>
-      <nav aria-label="Main" data-chrome className="flex gap-5 text-[15px] leading-5 text-fg-2 max-sm:order-1 max-sm:w-full md:gap-7">
+      <nav aria-label="Main" data-chrome className="flex items-center gap-5 text-[15px] leading-5 text-fg-2 max-sm:order-1 max-sm:w-full md:gap-7">
+        {/* This page, so it reads as the active tab. -my-[3px] keeps the row at the links' own height. */}
+        <Link href={`/wire${prefs.query()}`} aria-current="page" className={cn("max-md:tap -my-[3px] outline-none", wireTab(true))}>
+          WIRE
+        </Link>
         {LINKS.map(({ href, label }) => (
           <Link key={href} href={`${href}${prefs.query()}`} className="max-md:tap outline-none hover:text-fg focus-visible:text-fg">
             {label}

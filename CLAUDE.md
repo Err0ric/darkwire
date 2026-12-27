@@ -21,7 +21,7 @@ This file is the spec. Measurements and tuning values live in the code (componen
 |---|---|
 | `/` | A calm landing page on one screen: the wordmark lockup, the board's last 24 hours as a trace and a short log, the latest headline, and the way into the wire. |
 | `/wire` | The all-day screen: trending, severity and the last 24 hours in a strip, then the feed, newest first and sized by severity, with tabs, vendor filter and search, beside the rail. |
-| `/cves` | Every CVE on the board in one sortable, filterable table, expanding into the same detail as the wire. |
+| `/cves` | Every CVE on the board in one sortable, filterable table, expanding into the same detail as the wire. Under 768px each CVE is one full-width block (vendor and date, ID, two lines of description, score and KEV, EPSS and patch) with a Sort menu for the column headers: nothing scrolls sideways. |
 | `/vendors`, `/vendor/[slug]` | Pick vendors for your stack; everything tagged to one vendor over the last 14 days. |
 | `/item/[id]`, `/cve/[id]` | Permalinks that open the expanded row. |
 | `/services` | Third-party service status: what is impacted now, and 24 hours of history per service. |

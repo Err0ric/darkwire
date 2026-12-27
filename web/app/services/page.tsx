@@ -3,12 +3,13 @@ import { connection } from "next/server"
 
 import { ServicesBoard } from "@/components/ServicesBoard"
 import { getServices } from "@/lib/api"
+import { pageMeta } from "@/lib/meta"
 
-export const metadata: Metadata = {
-  title: "Services",
-  description: "Third-party service status from each vendor's official source: what is impacted now, and 24 hours of history per service.",
-  alternates: { canonical: "/services" },
-}
+export const metadata: Metadata = pageMeta({
+  title: "Cloud and SaaS status: outages right now",
+  description: "Is it down? Live status of AWS, Azure, Microsoft 365, GitHub, Cloudflare and more, from each vendor's official source, with 24 hours of history.",
+  path: "/services",
+})
 
 // Every third-party service we watch, grouped, with the last 24 hours as a strip of hourly
 // cells and the last 7 days of incidents on demand.

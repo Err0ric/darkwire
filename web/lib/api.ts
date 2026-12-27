@@ -122,6 +122,28 @@ export interface ItemDetail extends FeedItem {
   msrc: MsrcDetail | null
 }
 
+/** GET /cve-pages/{id}: what /cve/[id] shows, on the board or after it. */
+export interface CvePage {
+  item: ItemDetail
+  /** Set once the CVE has left the board: a copy from that day, with today's KEV. */
+  archived_at: string | null
+}
+
+/** One line of the sitemap. */
+export interface CvePageRef {
+  id: string
+  updated_at: string
+}
+
+/** A vendor's CVE that has left the board. */
+export interface ArchivedCve {
+  id: string
+  headline: string
+  cvss: number | null
+  kev: boolean
+  last_event_at: string
+}
+
 export interface CveRow {
   id: string
   description: string | null
@@ -266,6 +288,26 @@ export interface CvesQuery {
 
 export const getCves = (query: CvesQuery = {}, init?: RequestInit) =>
   get<CveRow[]>("/cves", { ...query }, init)
+
+/** The CVE's page. Throws ApiError 404 when there is none. */
+export async function getCvePage(id: string, init?: RequestInit): Promise<CvePage> {
+  try {
+    return await get<CvePage>(`/cve-pages/${encodeURIComponent(id)}`, {}, init)
+  } catch (e) {
+    // An API without this route (the web app can go live first) also answers 404: look for the row
+    // on the board before saying there is no such page.
+    if (!(e instanceof ApiError && e.status === 404)) throw e
+    const row = (await getCves({ q: id, limit: 5 }, init)).find((r) => r.id === id)
+    if (!row?.item_id) throw e
+    return { item: await getItem(row.item_id, init), archived_at: null }
+  }
+}
+
+/** Every CVE page worth listing, newest first. The whole list, so it is reused for an hour. */
+export const getCvePages = () => get<CvePageRef[]>("/cve-pages", {}, { cache: undefined, next: { revalidate: 3600 } })
+
+export const getVendorArchive = (slug: string, init?: RequestInit) =>
+  get<ArchivedCve[]>(`/vendors/${encodeURIComponent(slug)}/archive`, {}, init)
 
 export const getVendors = (sort: "name" | "active" = "name", init?: RequestInit) =>
   get<VendorOut[]>("/vendors", { sort }, init)

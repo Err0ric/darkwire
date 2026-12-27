@@ -19,7 +19,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app import alerts, cleanup, cve_facts, dedupe, events, fetcher, jobstate, msrc, ownership, rowtime
+from app import alerts, cleanup, cve_facts, cve_pages, dedupe, events, fetcher, jobstate, msrc, ownership, rowtime
 from app.config import get_settings
 from app.db import SessionLocal
 from app.models import Category, Cve, Health, Item, ItemCve, ItemSource, Source, Stream, SyncRun, Vendor
@@ -384,6 +384,8 @@ async def reextract_once(
 
 
 async def prune(session: AsyncSession, now: datetime) -> int:
+    """Drop rows past RETENTION and the CVEs only they had, once each CVE's page is stored."""
+    await cve_pages.archive_expiring(session, now - RETENTION, now)
     dropped = await session.execute(delete(Item).where(Item.last_event_at < now - RETENTION))
     await session.execute(delete(Cve).where(~exists().where(ItemCve.cve_id == Cve.id)))
     return dropped.rowcount or 0

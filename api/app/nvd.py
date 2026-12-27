@@ -30,7 +30,7 @@ CHANGES_STATE = "nvd_changes_until"
 ANALYZED = {"Analyzed", "Modified"}
 # Bump when parse() output changes; the next enrichment pass re-derives every stored CVE
 # from its cached NVD record (no API calls).
-PARSER_VERSION = "5"
+PARSER_VERSION = "6"
 
 
 class Nvd:
@@ -68,12 +68,26 @@ def _ts(value: str | None) -> datetime | None:
 
 
 def _pick_cvss(metrics: dict) -> dict | None:
-    """CVSS 3.1 (then 3.0): NVD's own Primary score, else the CNA's Secondary one."""
-    for key in ("cvssMetricV31", "cvssMetricV30"):
+    """CVSS 3.1, then 3.0, then 4.0 (some CNAs publish only 4.0): within a version NVD's own
+    Primary score, else the CNA's Secondary one."""
+    for key in ("cvssMetricV31", "cvssMetricV30", "cvssMetricV40"):
         found = metrics.get(key) or []
         if found:
             return next((m for m in found if m.get("type") == "Primary"), found[0])
     return None
+
+
+V4_BASE = ("AV", "AC", "AT", "PR", "UI", "VC", "VI", "VA", "SC", "SI", "SA")
+
+
+def _vector(data: dict) -> str | None:
+    """The base vector. NVD writes a 4.0 vector with all 32 metrics, most of them "X" (not
+    defined), which is longer than the column: only the 11 base metrics are kept."""
+    vector = data.get("vectorString")
+    if not vector or not vector.startswith("CVSS:4"):
+        return vector
+    prefix, *metrics = vector.split("/")
+    return "/".join([prefix, *(m for m in metrics if m.split(":")[0] in V4_BASE)])
 
 
 RANGE_KEYS = ("versionStartIncluding", "versionStartExcluding", "versionEndIncluding", "versionEndExcluding")
@@ -253,7 +267,7 @@ def parse(cve: dict, now: datetime) -> dict:
         "last_modified_at": _ts(cve.get("lastModified")),
         "nvd_status": cve.get("vulnStatus"),
         "cvss_version": data.get("version"),
-        "cvss_vector": data.get("vectorString"),
+        "cvss_vector": _vector(data),
         "base_score": Decimal(str(score)) if score is not None else None,
         "base_severity": Severity(severity) if severity in Severity._value2member_map_ else None,
         "impact_score": Decimal(str(metric["impactScore"])) if metric and metric.get("impactScore") is not None else None,

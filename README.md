@@ -16,7 +16,7 @@ Security news and CVEs on one live board. No accounts. No ads. No tracking.
 
 - **One merged feed.** Security news from ten feeds (news outlets, CISA and a vendor PSIRT), clustered so one story is one row, whoever covered it.
 - **Vendor tagging.** Rows are tagged to one of 56 vendors by alias match on the headline, so the board can be filtered to a vendor.
-- **CVSS, EPSS and KEV.** CVE rows carry the NVD score, vector and affected versions, the FIRST EPSS probability, and CISA KEV status with its due date.
+- **CVSS, EPSS and KEV.** CVE rows carry the NVD score, vector and affected versions, the FIRST EPSS probability, and CISA KEV status with its due date. CVEs that ENISA lists as exploited but CISA does not are marked too.
 - **Patch status.** "Patched" only when NVD or the vendor names a fix and no coverage says otherwise; "no fix" when coverage says unpatched; otherwise unverified.
 - **Services.** About 20 third-party services (cloud, identity, collaboration, dev) from their official status pages: a 24-hour strip each and the last 7 days of incidents.
 - **Your stack.** Pick vendors with `?stack=` and the board filters to them. The URL is the setting, so it can be shared as-is.
@@ -25,7 +25,7 @@ Security news and CVEs on one live board. No accounts. No ads. No tracking.
 
 - **Sources and ingest.** The API reads RSS and Atom feeds every 15 minutes. Ads and sponsored posts are skipped, and so is anything dated in the future. The full list is in [`api/app/seed.py`](api/app/seed.py).
 - **Dedupe.** Articles cluster by a shared CVE ID first; otherwise by title similarity, a shared product and "zero-day", or shared distinctive words, within 48 hours. Each article attaches only the CVE IDs tied to its headline, not every ID in a bulletin it lists.
-- **Enrichment.** NVD for the CVSS vector, scores, affected CPE ranges and reference tags. The CISA KEV catalog for known exploitation, polled hourly. FIRST for EPSS. All cached in Postgres.
+- **Enrichment.** NVD for the CVSS vector, scores, affected CPE ranges and reference tags. The CISA KEV catalog for known exploitation, polled hourly, and ENISA's EU list for what CISA has not added. FIRST for EPSS. All cached in Postgres.
 - **Summaries.** Each row gets a two-sentence summary from `claude-haiku-4-5`, generated once and cached. The model gets only the article text: no tools, no NVD or vendor data. Output is plain text and is validated before it is stored: length limits, no URLs or markdown, and no claim of a fix unless vendor data already says patched. Without an API key the board runs without summaries.
 - **Live updates.** Open pages poll every minute and insert new rows at the top. A hidden tab shows the count of unseen rows in its title and a dot on the favicon.
 
@@ -59,7 +59,7 @@ darkwire was built by one security practitioner with Claude Code as the coding p
 
 - **Summaries.** Claude Haiku reads the stored feed text plus fetched articles, vendor and government advisories first, and writes a summary of at most two sentences.
 - **Facts.** The same call reports whether a public proof of concept exists, what is affected and what version fixes it. Each fact must carry a quote that appears word for word in the article text, or it is dropped.
-- **What the model does not do.** CVSS scores, KEV status and EPSS come straight from NVD, CISA and FIRST, never from the model. Categories are rule-based. The model's opinion on category is logged only, because testing showed it was not reliable enough.
+- **What the model does not do.** CVSS scores, KEV status, ENISA's exploited list and EPSS come straight from NVD, CISA, ENISA and FIRST, never from the model. Categories are rule-based. The model's opinion on category is logged only, because testing showed it was not reliable enough.
 
 ### Guardrails
 
@@ -123,6 +123,7 @@ Environment variables (see the `.env.example` files; all but the first are optio
 
 - This product uses the NVD API but is not endorsed or certified by the NVD.
 - Known exploited vulnerabilities come from the [CISA KEV catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog).
+- Vulnerabilities exploited beyond KEV come from ENISA's [EU Vulnerability Database](https://euvd.enisa.europa.eu/). Source: European Union Agency for Cybersecurity (ENISA).
 - Exploit prediction scores come from [FIRST EPSS](https://www.first.org/epss/).
 - The Elsewhere column (policy, privacy, courts) reads EFF Deeplinks, 404 Media, Citizen Lab, Lawfare, Wired Security, TechCrunch and Ars Technica security, Schneier on Security and CyberScoop policy; each item is kept only if it is on one of those topics (keywords, then a one-word classification by claude-haiku-4-5).
 - Service status comes from each provider's official status page.

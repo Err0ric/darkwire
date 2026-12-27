@@ -94,6 +94,8 @@ class CveDetail(ORM):
     fixed_versions: list["FixedVersion"] | None
     workaround_url: str | None
     kev_due_date: datetime | None  # CISA's remediation deadline for federal agencies
+    exploited_source: str | None  # who else lists it as exploited ("ENISA"), in KEV or not
+    exploited_since: datetime | None  # the day that source added it, midnight UTC
 
 
 class MsrcDetail(ORM):
@@ -146,6 +148,7 @@ class CveRow(BaseModel):
     severity: Severity | None
     epss: float | None
     kev: bool
+    exploited_source: str | None  # who else lists it as exploited ("ENISA"), in KEV or not
     patch_status: PatchStatus | None
     published_at: datetime | None
     item_id: int | None

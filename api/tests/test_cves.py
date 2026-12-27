@@ -109,7 +109,7 @@ class Endpoint(unittest.IsolatedAsyncioTestCase):
                 Cve(id="CVE-2026-0004", published_at=now - timedelta(hours=2),
                     nvd_raw={"affected": [{"affectedData": [{"vendor": "Acme Corp", "product": "Widget Server"}]}]}),
                 Cve(id="CVE-2026-0003", published_at=now - timedelta(hours=3), kev=True),
-                Cve(id="CVE-2026-0002", published_at=now - timedelta(hours=4)),
+                Cve(id="CVE-2026-0002", published_at=now - timedelta(hours=4), exploited_source="ENISA"),
                 Cve(id="CVE-2026-0001", published_at=now - timedelta(hours=5)),
             ])
             s.add(KevEntry(cve_id="CVE-2026-0003", vendor="Rejetto", product="HTTP File Server", date_added=now.date()))
@@ -131,7 +131,7 @@ class Endpoint(unittest.IsolatedAsyncioTestCase):
         scope = {"type": "http", "method": "GET", "path": "/cves", "headers": [], "query_string": b"", "client": ("127.0.0.1", 1)}
         async with self.Session() as s:
             out = await inspect.unwrap(cves)(
-                Request(scope), sort=Sort.published, order=Order.desc, vendor=None, kev=None, q=None,
+                Request(scope), sort=Sort.published, order=Order.desc, vendor=None, kev=None, exploited=None, q=None,
                 limit=100, offset=0, session=s,
             )
         self.assertEqual(
@@ -146,6 +146,14 @@ class Endpoint(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(out[0].vendor.slug, "google")  # the row's tag is still reported as the tag
         self.assertEqual((out[0].cvss, out[2].kev, out[3].item_id is not None, out[4].item_id), (8.8, True, True, None))
+        self.assertEqual([c.exploited_source for c in out], [None, None, None, "ENISA", None])
+        for wanted, ids in ((True, ["CVE-2026-0003", "CVE-2026-0002"]), (False, ["CVE-2026-0005", "CVE-2026-0004", "CVE-2026-0001"])):
+            async with self.Session() as s:
+                got = await inspect.unwrap(cves)(
+                    Request(scope), sort=Sort.published, order=Order.desc, vendor=None, kev=None, exploited=wanted, q=None,
+                    limit=100, offset=0, session=s,
+                )
+            self.assertEqual([c.id for c in got], ids)  # KEV counts as exploited too
 
 
 if __name__ == "__main__":

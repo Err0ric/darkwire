@@ -118,6 +118,7 @@ async def cves(
     order: Order = Order.desc,
     vendor: str | None = Query(None, description="vendor slug"),
     kev: bool | None = None,
+    exploited: bool | None = Query(None, description="known to be exploited: in CISA KEV or listed by ENISA"),
     q: str | None = Query(None, max_length=200),
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
@@ -141,6 +142,9 @@ async def cves(
         stmt = stmt.where(Vendor.slug == vendor)
     if kev is not None:
         stmt = stmt.where(Cve.kev.is_(kev))
+    if exploited is not None:
+        known_exploited = Cve.kev.is_(True) | Cve.exploited_source.is_not(None)
+        stmt = stmt.where(known_exploited if exploited else ~known_exploited)
     if q and q.strip():
         term = q.strip()
         stmt = stmt.where(
@@ -167,6 +171,7 @@ async def cves(
                 severity=cve.base_severity,
                 epss=cve.epss,
                 kev=cve.kev,
+                exploited_source=cve.exploited_source,
                 patch_status=cve.patch_status,
                 published_at=cve.published_at,
                 item_id=item_id,

@@ -85,6 +85,9 @@ export interface CveDetail {
   fixed_versions: { product: string; version: string }[] | null
   workaround_url: string | null // NVD reference tagged Mitigation
   kev_due_date: string | null // CISA remediation deadline, midnight UTC
+  /** Who other than CISA lists it as exploited ("ENISA"), in KEV or not. Absent from an older API. */
+  exploited_source?: string | null
+  exploited_since?: string | null // the day that source added it, midnight UTC
 }
 
 export interface MsrcDetail {
@@ -130,6 +133,8 @@ export interface CveRow {
   severity: Severity | null
   epss: number | null
   kev: boolean
+  /** Who other than CISA lists it as exploited ("ENISA"), in KEV or not. Absent from an older API. */
+  exploited_source?: string | null
   patch_status: PatchStatus | null
   published_at: string | null
   item_id: number | null

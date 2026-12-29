@@ -2,8 +2,9 @@ import type { Metadata } from "next"
 import Link from "next/link"
 
 import { PageHeader } from "@/components/PageHeader"
+import { NOT_FOUND } from "@/lib/meta"
 
-export const metadata: Metadata = { title: "Not found", description: "Nothing at this address." }
+export const metadata: Metadata = NOT_FOUND
 
 export default function NotFound() {
   return (

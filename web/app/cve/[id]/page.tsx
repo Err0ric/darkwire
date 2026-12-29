@@ -7,7 +7,7 @@ import { FeedRow } from "@/components/FeedRow"
 import { JsonLd } from "@/components/JsonLd"
 import { QLink } from "@/components/QLink"
 import { ApiError, getCvePage } from "@/lib/api"
-import { breadcrumbLd, cveDescription, cveLd, pageMeta } from "@/lib/meta"
+import { breadcrumbLd, cveDescription, cveLd, NOT_FOUND, pageDates, pageMeta } from "@/lib/meta"
 import { kevDate } from "@/lib/todo"
 
 // No loading.tsx here or above: once a placeholder is sent the status is fixed at 200, and an
@@ -38,13 +38,13 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const id = idOf((await params).id)
   const page = await load(id).catch(() => undefined)
   if (page === undefined) return { title: id }
-  if (page === null) return {} // app/not-found.tsx names it
+  if (page === null) return NOT_FOUND
   const { item } = page
   return pageMeta({
     title: `${id}: ${item.headline}`,
     description: cveDescription(item),
     path: `/cve/${id}`,
-    article: { published: item.first_seen_at, modified: item.last_event_at },
+    article: pageDates(item),
   })
 }
 

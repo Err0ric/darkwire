@@ -6,7 +6,7 @@ import { cache } from "react"
 import { FeedRow } from "@/components/FeedRow"
 import { QLink } from "@/components/QLink"
 import { ApiError, getItem } from "@/lib/api"
-import { clip, cveDescription, pageMeta } from "@/lib/meta"
+import { clip, cveDescription, NOT_FOUND, pageDates, pageMeta } from "@/lib/meta"
 
 // No loading.tsx here or above, so an address with no row answers 404 (see app/cve/[id]).
 const load = cache(async (id: string) => {
@@ -23,14 +23,14 @@ const load = cache(async (id: string) => {
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params
   const item = await load(id).catch(() => null)
-  if (!item) return {}
+  if (!item) return NOT_FOUND
   return pageMeta({
     title: item.headline,
     description: item.cve_id ? cveDescription(item) : clip(item.summary ?? item.headline, 160),
     path: `/item/${item.id}`,
     // A row with a CVE is that CVE's page too: search engines get the lasting one.
     canonical: item.cve_id ? `/cve/${item.cve_id}` : undefined,
-    article: { published: item.first_seen_at, modified: item.last_event_at },
+    article: pageDates(item),
   })
 }
 

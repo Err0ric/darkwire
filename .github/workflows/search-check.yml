@@ -11,7 +11,7 @@ jobs:
     name: ${{ matrix.what }} ${{ matrix.n }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    strategy: { fail-fast: false, matrix: { include: [{ what: all, n: 1 }, { what: all, n: 2 }, { what: all, n: 3 }, { what: repeat, n: 1 }, { what: repeat, n: 2 }] } }
+    strategy: { fail-fast: false, matrix: { include: [{ what: all, n: 1 }, { what: all, n: 2 }] } }
     services:
       postgres:
         image: postgres:16

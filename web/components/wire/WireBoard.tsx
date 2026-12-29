@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { createPortal } from "react-dom"
+import { useSearchParams } from "next/navigation"
 import { cn } from "cn"
 
 import { FeedRow } from "@/components/FeedRow"
@@ -24,7 +25,6 @@ import {
   getStatus,
   getVendors,
   type FeedItem,
-  type Severity,
 } from "@/lib/api"
 import { useDots } from "@/lib/dots"
 import { useIdle } from "@/lib/idle"
@@ -36,7 +36,23 @@ import { isImportant } from "@/lib/kev"
 import { apply as applyDiff, changedSince, cursorOf, diff, LIVE_POLL_MS } from "@/lib/live"
 import { groupByDay, useNow } from "@/lib/time"
 import { useUnseen } from "@/lib/unseen"
-import { feedQuery, isFiltered, NO_FILTERS, stackCriticalQuery, TABS, type Filters, type WireData, type WireTab } from "@/lib/wire"
+import {
+  feedQuery,
+  filterWords,
+  isFiltered,
+  NO_FILTERS,
+  parseFilters,
+  pickCount,
+  pickTab,
+  pickVendor,
+  sameFilters,
+  search,
+  stackCriticalQuery,
+  TABS,
+  type Filters,
+  type WireData,
+  type WireTab,
+} from "@/lib/wire"
 
 const PAGE = 50
 // Enough for every story of the 24-hour line.
@@ -49,8 +65,9 @@ const IDLE_MS = 5 * 60 * 1000
 const SEARCH_DEBOUNCE_MS = 250
 const ALL_VENDORS = "all"
 
-// Filters live in the URL next to whatever else is there (?stack=, ?theme=).
-function syncUrl(f: Filters) {
+// Filters live in the URL next to whatever else is there (?stack=, ?theme=). `push` makes the change
+// a step the Back button undoes.
+function syncUrl(f: Filters, push: boolean) {
   const url = new URL(window.location.href)
   const set = (k: string, v: string) => (v ? url.searchParams.set(k, v) : url.searchParams.delete(k))
   set("tab", f.tab === "all" ? "" : f.tab)
@@ -58,7 +75,9 @@ function syncUrl(f: Filters) {
   set("q", f.q)
   set("severity", f.severity)
   set("window", f.severity ? f.window : "")
-  window.history.replaceState(null, "", url.pathname + url.search.replace(/%2C/gi, ",") + url.hash)
+  const next = url.pathname + url.search.replace(/%2C/gi, ",") + url.hash
+  if (push) window.history.pushState(null, "", next)
+  else window.history.replaceState(null, "", next)
 }
 
 const noSubscribe = () => () => {}
@@ -190,22 +209,55 @@ export function WireBoard({ initial }: { initial: WireData }) {
     }
   }, [])
 
+  // The page's own changes (left alone, the stack edited): no step for Back.
   const apply = useCallback(
-    (next: Partial<Filters>, limit?: number) => {
-      const f = { ...filtersRef.current, ...next }
+    (f: Filters, limit?: number, push = false) => {
       filtersRef.current = f
       setFilters(f)
-      syncUrl(f)
+      syncUrl(f, push)
       void load(f, limit)
     },
     [load],
   )
 
+  /** The viewer's own change. The search box follows, and a feed scrolled past its start goes back to
+   * it, so the new list is what they see. */
+  const choose = useCallback(
+    (f: Filters, limit?: number) => {
+      if (debounce.current) clearTimeout(debounce.current)
+      setQuery(f.q)
+      apply(f, limit, !sameFilters(f, filtersRef.current))
+      const stories = document.getElementById(STORIES)
+      if (stories && stories.getBoundingClientRect().top < 0) stories.scrollIntoView()
+    },
+    [apply],
+  )
+
   function onSearch(value: string) {
     setQuery(value)
     if (debounce.current) clearTimeout(debounce.current)
-    debounce.current = setTimeout(() => apply({ q: value.trim() }), SEARCH_DEBOUNCE_MS)
+    debounce.current = setTimeout(() => {
+      const f = filtersRef.current
+      const q = value.trim()
+      if (q === f.q) return
+      // One step for Back, however many keys.
+      apply(search(f, q), undefined, !f.q)
+    }, SEARCH_DEBOUNCE_MS)
   }
+
+  // Back, Forward and links to /wire (the WIRE tab) change the address under a page that stays: the
+  // filters follow it. The page's own changes are in filtersRef before they are in the address.
+  const address = useSearchParams()
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const f = parseFilters((key) => params.get(key) ?? "", stackRef.current)
+    if (sameFilters(f, filtersRef.current)) return
+    if (debounce.current) clearTimeout(debounce.current)
+    filtersRef.current = f
+    setFilters(f)
+    setQuery(f.q)
+    void load(f)
+  }, [address, load])
 
   async function showMore() {
     const f = filtersRef.current
@@ -258,8 +310,8 @@ export function WireBoard({ initial }: { initial: WireData }) {
     }
     void refresh()
     const wantsStack = new URLSearchParams(window.location.search).get("tab") === "stack"
-    if (!stack.length && filtersRef.current.tab === "stack") apply({ tab: "all" })
-    else if (stack.length && (filtersRef.current.tab === "stack" || wantsStack)) apply({ tab: "stack" })
+    if (!stack.length && filtersRef.current.tab === "stack") apply({ ...filtersRef.current, tab: "all" })
+    else if (stack.length && (filtersRef.current.tab === "stack" || wantsStack)) apply({ ...filtersRef.current, tab: "stack" })
   }, [stack, apply])
 
   // Put queued rows on top and give them their dots.
@@ -350,11 +402,9 @@ export function WireBoard({ initial }: { initial: WireData }) {
       if (openRow(item.id)) return
       wanted.current = item
       if (filtersRef.current.tab !== "elsewhere" && pendingRef.current.some((i) => i.id === item.id)) return flush()
-      if (debounce.current) clearTimeout(debounce.current)
-      setQuery("")
-      apply(NO_FILTERS, DEEP_PAGE)
+      choose(NO_FILTERS, DEEP_PAGE)
     },
-    [apply, flush],
+    [choose, flush],
   )
   useEffect(() => {
     const item = wanted.current
@@ -429,13 +479,10 @@ export function WireBoard({ initial }: { initial: WireData }) {
     return () => clearInterval(timer)
   }, [])
 
-  // Header counts are 24h numbers, so their filter uses a 24h window; again clears it.
-  // The rail's Last 7 days rows: 7-day window; clicking the active row clears it.
-  const railSeverity = filters.window === "24h" ? "" : filters.severity
-  const onRailSeverity = (s: Severity) =>
-    apply(filters.severity === s && !filters.window ? { severity: "", window: "" } : { severity: s, window: "" })
-  const toggle24h = (s: "critical" | "high"): Partial<Filters> =>
-    filters.severity === s && filters.window === "24h" ? { severity: "", window: "" } : { severity: s, window: "24h" }
+  // The condensed bar's counts are 24h numbers, so their filter uses a 24h window; the strip's, 7 days.
+  const pick = (what: Parameters<typeof pickCount>[1]) => choose(pickCount(filtersRef.current, what))
+  const filtered = isFiltered(filters)
+  const words = filterWords(filters, vendors)
   const windowText = filters.severity ? (filters.window === "24h" ? "24 hours" : "7 days") : "14 days"
 
   const byName = [...vendors].sort((a, b) => a.name.localeCompare(b.name))
@@ -453,10 +500,10 @@ export function WireBoard({ initial }: { initial: WireData }) {
         <TrendStrip
           active={active}
           vendor={filters.vendor}
-          onVendor={(slug) => apply({ vendor: filters.vendor === slug ? "" : slug })}
+          onVendor={(vendor) => pick({ vendor })}
           status={status}
-          severity={railSeverity}
-          onSeverity={onRailSeverity}
+          severity={filters.window === "24h" ? "" : filters.severity}
+          onSeverity={(severity) => pick({ severity, window: "" })}
         >
           <TraceLine board={board} status={status} vendors={vendors} kev={kev} onOpen={openStory} />
         </TrendStrip>
@@ -468,7 +515,7 @@ export function WireBoard({ initial }: { initial: WireData }) {
                 <Count
                   n={counts.critical_24h}
                   active={filters.severity === "critical" && filters.window === "24h"}
-                  onClick={() => apply(toggle24h("critical"))}
+                  onClick={() => pick({ severity: "critical", window: "24h" })}
                 >
                   crit
                 </Count>
@@ -476,7 +523,7 @@ export function WireBoard({ initial }: { initial: WireData }) {
                   n={counts.high_24h}
                   sep="slash"
                   active={filters.severity === "high" && filters.window === "24h"}
-                  onClick={() => apply(toggle24h("high"))}
+                  onClick={() => pick({ severity: "high", window: "24h" })}
                 >
                   high
                 </Count>
@@ -511,22 +558,26 @@ export function WireBoard({ initial }: { initial: WireData }) {
           )}
         >
           <nav aria-label="Categories" className="-mb-px flex gap-6 overflow-x-auto [scrollbar-width:none]">
-            {tabs.map(([tab, label]) => (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => apply({ tab })}
-                aria-pressed={filters.tab === tab}
-                className={cn(
-                  "max-md:tap",
-                  "relative shrink-0 pb-[18px] text-[15px] leading-5 whitespace-nowrap outline-none focus-visible:text-fg",
-                  filters.tab === tab ? "text-fg" : "text-muted hover:text-fg-2",
-                )}
-              >
-                {label}
-                {filters.tab === tab && <span aria-hidden className="absolute inset-x-0 bottom-[6px] h-px bg-fg" />}
-              </button>
-            ))}
+            {/* All is lit only when that is what the feed shows; else it is the way back. */}
+            {tabs.map(([tab, label]) => {
+              const on = tab === "all" ? !filtered : filters.tab === tab
+              return (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => choose(pickTab(filtersRef.current, tab))}
+                  aria-pressed={on}
+                  className={cn(
+                    "max-md:tap",
+                    "relative shrink-0 pb-[18px] text-[15px] leading-5 whitespace-nowrap outline-none focus-visible:text-fg",
+                    on ? "text-fg" : "text-muted hover:text-fg-2",
+                  )}
+                >
+                  {label}
+                  {on && <span aria-hidden className="absolute inset-x-0 bottom-[6px] h-px bg-fg" />}
+                </button>
+              )
+            })}
           </nav>
           <div
             className={cn(
@@ -542,7 +593,7 @@ export function WireBoard({ initial }: { initial: WireData }) {
           >
             <Select
               value={filters.vendor || ALL_VENDORS}
-              onValueChange={(v) => apply({ vendor: v === ALL_VENDORS ? "" : v })}
+              onValueChange={(v) => choose(pickVendor(filtersRef.current, v === ALL_VENDORS ? "" : v))}
             >
               <SelectTrigger aria-label="Vendor" className="h-[30px] px-0 text-[15px] max-md:tap">
                 <SelectValue />
@@ -604,7 +655,7 @@ export function WireBoard({ initial }: { initial: WireData }) {
         )}
 
         <div className="wire2:flex wire2:items-start wire2:gap-(--col-gap)">
-          <div className="@container min-w-0 max-w-(--feed-max) flex-1">
+          <div className="@container relative min-w-0 max-w-(--feed-max) flex-1">
             {filters.tab === "elsewhere" ? (
               <ElsewhereList items={elsewhere} dots={elseDots} onSeen={clearElseDot} />
             ) : (
@@ -659,13 +710,36 @@ export function WireBoard({ initial }: { initial: WireData }) {
                     ),
                   )}
                 </div>
+                {/* What the feed is narrowed to, and the way out, on the first day label's line (phones:
+                    the way out). Outside the label, whose role hides what is in it, and after it, so it is on top. */}
+                {filtered && now !== null && items.length > 0 && (
+                  <p className="absolute top-0 right-0 z-[5] flex h-[42px] items-center gap-3 text-[13px] leading-5">
+                    <span role="status" className="text-muted max-md:sr-only">
+                      {words}
+                      {!loading && ` · ${total} in ${windowText}`}
+                    </span>
+                    <ClearFilters onClick={() => choose(NO_FILTERS)}>Clear</ClearFilters>
+                  </p>
+                )}
 
                 {failed && items.length === 0 ? (
                   <p className="py-10 text-[15px] text-muted">
                     The feed is unreachable right now. It retries on the next refresh.
                   </p>
-                ) : items.length === 0 && !loading ? (
-                  <p className="py-10 text-[15px] text-muted">Nothing here in the last {windowText}.</p>
+                ) : items.length === 0 ? (
+                  <p role="status" className="py-10 text-[15px] text-muted">
+                    {loading ? (
+                      // Its line is kept while the next list is on its way.
+                      <>&nbsp;</>
+                    ) : filtered ? (
+                      <>
+                        Nothing for {words} in the last {windowText}.{" "}
+                        <ClearFilters onClick={() => choose(NO_FILTERS)}>Show everything</ClearFilters>
+                      </>
+                    ) : (
+                      <>Nothing here in the last {windowText}.</>
+                    )}
+                  </p>
                 ) : (
                   <div className="flex items-baseline justify-between pt-6 text-[15px]">
                     <span className="text-muted">
@@ -700,7 +774,7 @@ export function WireBoard({ initial }: { initial: WireData }) {
                 dots={elseDots}
                 onSeen={clearElseDot}
                 onMore={() => {
-                  apply({ tab: "elsewhere" })
+                  choose(pickTab(filtersRef.current, "elsewhere"))
                   document.getElementById(STORIES)?.scrollIntoView()
                 }}
               />
@@ -718,6 +792,18 @@ export function WireBoard({ initial }: { initial: WireData }) {
         </div>
       </div>
     </main>
+  )
+}
+
+function ClearFilters({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="max-md:tap cursor-pointer text-fg-2 underline decoration-outline-medium underline-offset-4 outline-none hover:text-fg hover:decoration-fg focus-visible:text-fg focus-visible:decoration-fg"
+    >
+      {children}
+    </button>
   )
 }
 

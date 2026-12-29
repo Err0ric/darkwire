@@ -11,7 +11,7 @@ export interface Filters {
   tab: WireTab
   vendor: string // slug, "" for all
   q: string
-  /** ?severity=: this severity over the last 7 days; "" for none. Combines with tab/vendor/stack. */
+  /** ?severity=: this severity over the last 7 days; "" for none. */
   severity: Severity | ""
   /** Severity window: "24h" from the header counts, "" = 7 days from the rail. */
   window: "24h" | ""
@@ -55,6 +55,59 @@ export const NO_FILTERS: Filters = { tab: "all", vendor: "", q: "", severity: ""
 
 /** Whether the feed is narrowed. */
 export const isFiltered = (f: Filters) => f.tab !== "all" || !!(f.vendor || f.q || f.severity)
+
+/** The filters a /wire address asks for: the server's first render, and Back, Forward or a link to
+ * /wire afterwards. My stack needs a stack. */
+export function parseFilters(get: (key: string) => string, stack: string[]): Filters {
+  const tab = get("tab") as WireTab
+  const severity = parseSeverity(get("severity"))
+  return {
+    tab: TABS.some(([t]) => t === tab) || (tab === "stack" && stack.length > 0) ? tab : "all",
+    vendor: get("vendor"),
+    q: get("q"),
+    severity,
+    window: severity && get("window") === "24h" ? "24h" : "",
+  }
+}
+
+export const sameFilters = (a: Filters, b: Filters) =>
+  a.tab === b.tab && a.vendor === b.vendor && a.q === b.q && a.severity === b.severity && a.window === b.window
+
+// What each control does to the filters. A count of the strip (a trending vendor, a severity) shows
+// just that, in place of whatever was filtered, so the list matches its number; again, everything.
+// The tab, the vendor menu and the search narrow together. A vendor and a severity never stack:
+// most pairs have no story. All is everything.
+
+export function pickCount(f: Filters, pick: Pick<Filters, "vendor"> | Pick<Filters, "severity" | "window">): Filters {
+  const on = "vendor" in pick ? f.vendor === pick.vendor : f.severity === pick.severity && f.window === pick.window
+  return on ? NO_FILTERS : { ...NO_FILTERS, ...pick }
+}
+
+/** Elsewhere is another list, which no vendor, severity or search narrows. */
+export function pickTab(f: Filters, tab: WireTab): Filters {
+  return tab === "all" || tab === "elsewhere" ? { ...NO_FILTERS, tab } : { ...f, tab }
+}
+
+const feedTab = (tab: WireTab): WireTab => (tab === "elsewhere" ? "all" : tab)
+
+export function pickVendor(f: Filters, vendor: string): Filters {
+  return vendor ? { ...f, tab: feedTab(f.tab), vendor, severity: "", window: "" } : { ...f, vendor }
+}
+
+export function search(f: Filters, q: string): Filters {
+  return q ? { ...f, tab: feedTab(f.tab), q } : { ...f, q }
+}
+
+/** The filters in words, as their controls name them: "Google + Ransomware". */
+export function filterWords(f: Filters, vendors: Pick<VendorOut, "slug" | "name">[]): string {
+  const words = [
+    f.vendor && (vendors.find((v) => v.slug === f.vendor)?.name ?? f.vendor),
+    f.severity && f.severity[0].toUpperCase() + f.severity.slice(1),
+    f.tab === "stack" ? "My stack" : f.tab !== "all" && TABS.find(([t]) => t === f.tab)?.[1],
+    f.q && `“${f.q}”`,
+  ]
+  return words.filter(Boolean).join(" + ")
+}
 
 /** API query for the wire's filters. My stack is the All tab narrowed to the stack's vendors. */
 export function feedQuery(f: Filters, stack: string[]): FeedQuery {

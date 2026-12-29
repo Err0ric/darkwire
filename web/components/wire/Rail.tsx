@@ -101,7 +101,7 @@ export function Elsewhere({
 
 /** The strip above the feed: the week's most active vendors and its severities as two lines of counts,
  * with the last 24 hours (`children`) beside them from 1280px. Vendors and severities filter the feed
- * below (the active one is underlined; again clears it). On a phone each line scrolls sideways. */
+ * below, one at a time (the active one is underlined; again clears it). On a phone each line scrolls sideways. */
 export function TrendStrip({
   active,
   vendor,
@@ -140,7 +140,7 @@ export function TrendStrip({
               label={v.name}
               n={v.items_7d}
               on={vendor === v.slug}
-              title={vendor === v.slug ? "Clear the vendor filter" : `Show only ${v.name}`}
+              title={vendor === v.slug ? "Show everything again" : `Show only ${v.name}`}
               onClick={() => onVendor(v.slug)}
             />
           ))}
@@ -155,7 +155,7 @@ export function TrendStrip({
                 n={n}
                 red={key === "critical" && n > 0}
                 on={severity === key}
-                title={severity === key ? "Clear the severity filter" : `Show ${label.toLowerCase()} rows from the last 7 days`}
+                title={severity === key ? "Show everything again" : `Show ${label.toLowerCase()} rows from the last 7 days`}
                 onClick={n > 0 ? () => onSeverity(key) : undefined}
               />
             ))}

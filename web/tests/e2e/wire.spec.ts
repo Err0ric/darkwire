@@ -265,6 +265,8 @@ test("with My stack's extra tab, the vendor menu and search stay clear of the ta
     await page.setViewportSize({ width, height })
     await page.goto("/wire?stack=microsoft")
     await expect(page.getByRole("button", { name: "My stack" })).toBeVisible()
+    // Just after load the page's streamed copy can still be in the document, hidden: measure once it is gone.
+    await expect(page.locator('[aria-label="Vendor"]')).toHaveCount(1)
     const x = await page.evaluate(() => {
       const right = (s: string) => document.querySelector(s)!.getBoundingClientRect().right
       return { tabs: right('nav[aria-label="Categories"] button:last-child'), vendor: document.querySelector('[aria-label="Vendor"]')!.getBoundingClientRect().left, search: right("input[type=search]"), feed: right("article") }

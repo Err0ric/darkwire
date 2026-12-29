@@ -24,12 +24,12 @@ const vendor = (name: string) => ({ slug: name.toLowerCase(), name }) as FeedIte
 const none = () => ({ name: "", stories: 1 })
 const noNames = new Map<string, string>()
 
-test("size says how serious a story is, and an old CVE is always plain", () => {
+test("one large size for what matters, and an old CVE is always plain", () => {
   const sizes = [
     row(1), row(1, { severity: "high" }), row(1, { severity: "medium", kev: true }), row(1, { severity: null, exploited: true }),
     row(1, { severity: "medium" }), row(1, { severity: null, category: "breach" }), row(1, { stale: true }),
   ].map(rowSize)
-  assert.deepEqual(sizes, ["top", "high", "high", "high", "plain", "plain", "plain"])
+  assert.deepEqual(sizes, ["large", "large", "large", "large", "plain", "plain", "plain"])
 })
 
 test("today's counts use the viewer's own day and leave old CVEs out of the criticals", () => {

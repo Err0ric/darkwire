@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react"
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react"
 import { cn } from "cn"
 import { Bug, ChevronDown, FileText, FlaskConical, Newspaper, ShieldAlert, type LucideIcon } from "lucide-react"
 
@@ -40,14 +40,10 @@ const CATEGORY_ICON: Record<Category, LucideIcon> = {
 export type Detail = { state: "idle" | "loading" | "error" } | { state: "ready"; item: ItemDetail }
 
 /** Headline, padding and mark per size on the wire (`sized`), where the list is newest first and
- * size carries severity (lib/board.ts rowSize). Phones step down so a headline stays at three lines. Every other page uses one size. */
+ * size says what matters (lib/board.ts rowSize): one large size, in which Critical leads by its filled
+ * badge, taller bar, red edge and pulsing mark. Phones step down so a headline stays at three lines. Every other page uses one size. */
 const SIZED: Record<RowSize, { row: string; head: string; mark: string }> = {
-  top: {
-    row: "py-3 md:py-[9px]",
-    head: "text-[17px] leading-[1.25] font-semibold tracking-[-0.012em] md:text-[19px] @min-[1100px]:text-[22px]",
-    mark: "[&_svg]:size-5",
-  },
-  high: {
+  large: {
     row: "py-3 md:py-2",
     head: "text-[16px] leading-[1.25] font-semibold tracking-[-0.012em] md:text-[17px] @min-[1100px]:text-[18px]",
     mark: "[&_svg]:size-[18px]",
@@ -189,7 +185,7 @@ export function FeedRow({
             "before:pointer-events-none before:absolute before:inset-y-0 before:-left-2.5 before:w-0.5 before:bg-rail-critical",
         )}
       >
-        <VendorMark item={item} inStack={inStack} className={look?.mark} />
+        <VendorMark item={item} inStack={inStack} pulse={sized && isHeld(item)} className={look?.mark} />
 
         {compact ? (
           // No right margin: the age ends where the full rows' age column ends.
@@ -268,8 +264,8 @@ export function FeedRow({
           {hasData && (
             <>
               <span className={cn("w-[128px] font-mono text-xs text-muted", sized ? "@max-[900px]:hidden" : "@max-[760px]:hidden")}>{item.cve_id}</span>
-              <Score item={item} size={size === "top" ? "text-[20px]" : size === "high" ? "text-[17px]" : undefined} className="w-[56px] text-right" />
-              <Bar item={item} cell={size === "top" ? "h-3.5" : undefined} className="ml-[18px]" />
+              <Score item={item} size={size === "large" ? "text-[17px]" : undefined} className="w-[56px] text-right" />
+              <Bar item={item} cell={size === "large" && item.severity === "critical" ? "h-3.5" : undefined} className="ml-[18px]" />
               <Badge item={item} className="ml-5" />
             </>
           )}
@@ -305,14 +301,20 @@ export function FeedRow({
   )
 }
 
-/** The vendor's logo, else the category icon. Also the board's mark (`className` sets its size). */
-export function VendorMark({ item, inStack = false, className }: { item: FeedItem; inStack?: boolean; className?: string }) {
+/** The vendor's logo, else the category icon (`className` sets its size). `pulse`: red, breathing
+ * slowly (mark-pulse in globals.css), on the wire's rows with the red edge. */
+function VendorMark({ item, inStack = false, pulse = false, className }: { item: FeedItem; inStack?: boolean; pulse?: boolean; className?: string }) {
+  // Every pulse counts from the page's own start, so all rows are in step whenever each came in.
+  const mark = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    if (pulse) mark.current?.getAnimations?.().forEach((a) => (a.startTime = 0))
+  }, [pulse])
   // A fixed 20px column, marks aligned to its left: one hard edge for icons, one for text.
-  const box = cn("mr-3 flex h-5 w-5 shrink-0 items-center justify-start md:mr-5", inStack ? "text-fg" : "text-muted", className)
+  const box = cn("mr-3 flex h-5 w-5 shrink-0 items-center justify-start md:mr-5", pulse ? "mark-pulse text-critical" : inStack ? "text-fg" : "text-muted", className)
   // One system: the vendor's logo when we have one, else the category icon (never initials).
   if (item.vendor && vendorLogo(item.vendor)) {
     return (
-      <span className={box} title={item.vendor.name}>
+      <span ref={mark} className={box} title={item.vendor.name}>
         <VendorGlyph vendor={item.vendor} />
         <span className="sr-only">{item.vendor.name}</span>
       </span>
@@ -320,7 +322,7 @@ export function VendorMark({ item, inStack = false, className }: { item: FeedIte
   }
   const Icon = CATEGORY_ICON[item.category]
   return (
-    <span className={box} title={item.vendor?.name} aria-hidden={!item.vendor}>
+    <span ref={mark} className={box} title={item.vendor?.name} aria-hidden={!item.vendor}>
       <Icon className="size-4" strokeWidth={1.5} aria-hidden />
       {item.vendor && <span className="sr-only">{item.vendor.name}</span>}
     </span>

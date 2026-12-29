@@ -285,6 +285,23 @@ html[data-theme="high-contrast"] {
   animation: dot-solid 300ms ease-out both;
 }
 
+/* The mark of a wire row with the red edge (FeedRow VendorMark): red, breathing slowly, all rows in
+   step. Opacity only, so the compositor does it: no layout, no repaint. About ten small steps a second
+   (a sine drawn in steps) look as soft as sixty and cost about half, on a page that is open all
+   day. Reduced motion: steady red. */
+@keyframes mark-pulse {
+  0%, 100% { opacity: 1; animation-timing-function: steps(4); }
+  12.5% { opacity: 0.9; animation-timing-function: steps(8); }
+  37.5% { opacity: 0.4; animation-timing-function: steps(4); }
+  50% { opacity: 0.3; animation-timing-function: steps(4); }
+  62.5% { opacity: 0.4; animation-timing-function: steps(8); }
+  87.5% { opacity: 0.9; animation-timing-function: steps(4); }
+}
+
+@utility mark-pulse {
+  animation: mark-pulse 3s infinite;
+}
+
 /* One frame for the nav and every page: 16px gutters, 48px from 768px. From 1600px wide it is a
    centered block as wide as three columns (--left-rail-w | gap | --feed-max | gap | --rail-w), with
    extra width going to equal outer margins. The wire is its own block (wire-frame): a wider feed and

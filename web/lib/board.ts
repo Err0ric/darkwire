@@ -27,15 +27,13 @@ export function isHeld(item: Pick<FeedItem, "stale" | "severity" | "kev" | "expl
   return !item.stale && (item.severity === "critical" || item.kev || item.exploited)
 }
 
-export type RowSize = "top" | "high" | "plain"
+export type RowSize = "large" | "plain"
 
-/** How big a story is written on the wire. The list is newest first, so size is what says how
- * serious one is: Critical largest, then High, KEV and exploited, then the rest. An old CVE is
- * always plain. */
+/** How big a story is written on the wire. The list is newest first, so size is what says which ones
+ * matter: Critical, High, KEV and exploited in one large size, then the rest. An old CVE is always
+ * plain. */
 export function rowSize(item: Pick<FeedItem, "stale" | "severity" | "kev" | "exploited">): RowSize {
-  if (item.stale) return "plain"
-  if (item.severity === "critical") return "top"
-  return item.severity === "high" || item.kev || item.exploited ? "high" : "plain"
+  return isHeld(item) || (!item.stale && item.severity === "high") ? "large" : "plain"
 }
 
 /** Rows since the viewer's midnight, and how many of them are Critical. */

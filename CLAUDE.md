@@ -20,7 +20,7 @@ This file is the spec. Measurements and tuning values live in the code (componen
 | Route | Purpose |
 |---|---|
 | `/` | A calm landing page on one screen: the wordmark lockup, the board's last 24 hours as a trace and a short log, the latest headline, and the way into the wire. |
-| `/wire` | The all-day screen: trending, severity and the last 24 hours in a strip, then the feed, newest first and sized by severity, with tabs, vendor filter and search, beside the rail. |
+| `/wire` | The all-day screen: trending, severity and the last 24 hours in a strip, then the feed, newest first, the ones that matter larger, with tabs, vendor filter and search, beside the rail. |
 | `/cves` | Every CVE on the board in one sortable, filterable table, expanding into the same detail as the wire. Under 768px each CVE is one full-width block (vendor and date, ID, two lines of description, score and KEV or EXPLOITED, EPSS and patch) with a Sort menu for the column headers: nothing scrolls sideways. |
 | `/vendors`, `/vendor/[slug]` | Pick vendors for your stack; everything tagged to one vendor over the last 14 days, then `Earlier CVEs`: its CVEs that have left the board, one line each. |
 | `/item/[id]`, `/cve/[id]` | Permalinks that open the expanded row. `/item` goes with the board after 14 days. `/cve` lasts: see CVE pages. |
@@ -69,7 +69,7 @@ Palette. Use CSS variables, never hardcode in components.
 
 Every text color clears 4.5:1 on `--bg` and `--surface` (axe-checked); fade with a color token, never with opacity on text. Red is a signal, not a paint job. If more than ~5% of a screen is red, it is wrong.
 
-Type: Geist Sans for words, Geist Mono for data (CVE IDs, scores, timestamps, vector chips, badges, status line). One scale: 11, 12, 13, 15 and 20px, plus the page title (36px, 28px under 1200px) and the wordmark (nav 16/18px, landing `clamp(40px, 3.2vw, 64px)`). Nothing else, except the wire's headlines, sized by severity (14, 15, 18 and 22px, see Feed), its wordmark (26px) and its clock (24px). Headline 15px/500 tracking -0.01em. Meta 12px. Section labels 13px/500 in sans, never mono-caps. Badges and chip labels 11px; scores 15px; metric numbers 20px.
+Type: Geist Sans for words, Geist Mono for data (CVE IDs, scores, timestamps, vector chips, badges, status line). One scale: 11, 12, 13, 15 and 20px, plus the page title (36px, 28px under 1200px) and the wordmark (nav 16/18px, landing `clamp(40px, 3.2vw, 64px)`). Nothing else, except the wire's headlines, larger for what matters (14, 15 and 18px, see Feed), its wordmark (26px) and its clock (24px). Headline 15px/500 tracking -0.01em. Meta 12px. Section labels 13px/500 in sans, never mono-caps. Badges and chip labels 11px; scores 15px; metric numbers 20px.
 
 Details: thin dark scrollbars (`--rule` thumb on `--bg`), a red-tinted selection (`--critical` at 32%), antialiased font smoothing.
 
@@ -101,7 +101,7 @@ Built for wall displays as much as laptops. Primary targets: 1920x1080 and 2560x
 - Vendor mark: `/public/vendors/{slug}.svg`, monochrome, `--muted`, 20px, no circle; with no logo, the Lucide category icon (never initials).
 - Only the headline text links to the primary source (new tab, `noopener noreferrer`); a click anywhere else on the row, its open panel included, or Enter/Space when it has focus, toggles it. Links and buttons keep their own behavior (except the CVE ID on /cves: a plain click toggles the row, while Ctrl, Cmd or middle click and Enter open its page), a click that ends a text selection in the row does not toggle (so summaries and CVE IDs can be copied), and Esc closes an open row (`web/lib/toggle.ts`; `/cves` rows too). An open row's header and panel share one band and one hover.
 - Meta line: 12px Geist Mono in `--muted`, one line. Each source name links to that outlet's article (no underline until hover or keyboard focus), one name per outlet (its newest), at most 4 then `+N`; then category, then `KEV` in red if listed, else `EXPLOITED` in red when a headline says zero-day / actively exploited / in the wild and no CVE is known, else `POC` in red when the articles state a public proof of concept (quote-verified, `api/app/facts.py`). Separator `·`.
-- Flag edge: KEV, exploited or Critical rows (not old CVEs) get a 2px `--rail-critical` line down the full row height, in the gutter just left of the icon, so nothing shifts. `--rail-critical` is set per theme.
+- Flag edge: KEV, exploited or Critical rows (not old CVEs) get a 2px `--rail-critical` line down the full row height, in the gutter just left of the icon, so nothing shifts. `--rail-critical` is set per theme. On the wire the mark of these rows is `--critical` and pulses (see Motion).
 - KEV due: within 7 days of CISA's due date the marker reads `KEV due in Nd` (all red at 2 days or less, `KEV due today` on the day), and `KEV overdue` for 7 days after it. Days count in UTC. These rows count toward the unseen `!`.
 - Old CVEs: published more than 90 days ago, not in KEV or on ENISA's exploited list, and no headline about exploitation: the score, bar and badge dim. Such rows are left out of severity totals, pinning and the unseen `!`.
 - Score: Geist Mono 15px/500, `--fg` for 7.0+, `--fg-2` below. Bar: 10 cells, filled = round(CVSS), colored by severity (Critical `--critical`, High `--accent`, Medium #6b6b6b), empty cells `--rule`; unscored rows keep the empty slot so columns align.
@@ -154,7 +154,7 @@ Third-party status from each vendor's official source, polled every 3 minutes (`
 
 ## Wire
 
-One page, meant to be left open all day and read from a desk: today's stories newest first, the size of each saying how serious it is. Rules and numbers are in `web/lib/board.ts`, tested in `web/tests/unit/board.test.ts`; layout and clicks in `web/tests/e2e/wire.spec.ts`.
+One page, meant to be left open all day and read from a desk: today's stories newest first, the ones that matter written larger. Rules and numbers are in `web/lib/board.ts`, tested in `web/tests/unit/board.test.ts`; layout and clicks in `web/tests/e2e/wire.spec.ts`.
 
 ### Header and strip
 
@@ -165,7 +165,7 @@ One page, meant to be left open all day and read from a desk: today's stories ne
 
 ### Feed
 
-- Newest first, always. Size carries severity (`rowSize`, `SIZED` in `FeedRow.tsx`): Critical 22px/600, High, KEV and exploited 18px/600, the rest 15px/500, news and research without a CVE one 14px line. An old CVE is never large. A feed under 1100px wide steps them down to 19 and 17px, phones to 17 and 16px.
+- Newest first, always. Size says what matters (`rowSize`, `SIZED` in `FeedRow.tsx`): Critical, High, KEV and exploited 18px/600, the rest 15px/500, news and research without a CVE one 14px line. An old CVE is never large. A feed under 1100px wide steps the large size down to 17px, phones to 16px; its score is 17px. Critical leads within it by its filled badge, taller bar, red edge and pulsing mark, not by size.
 - A click anywhere in a row opens its details in place; the headline, outlets and other links go to the article. A row with nothing to open goes to its article.
 - Tabs, vendor and search share one line across the page from 1200px (1340px with My stack); from 1440px landscape (1600px) vendor and search end where the feed does. The condensed bar's 24-hour counts filter with `&window=24h`.
 - A row that becomes critical while the page is scrolled down or filtered shows as a red strip under the tabs, in place of "N new ↑", until it is clicked (it opens the row) or the viewer is back at the top.
@@ -278,6 +278,7 @@ Generated by `web/scripts/make-og.py` (`npm run og`). The favicon and app icons 
 
 - Wordmark (`web/components/Wordmark.tsx`, every parameter in `WORDMARK`): "darkwire" with the real Geist i, only its dot in the status color; ".tech" faint, decorative. Live: ".tech" types in on load and again when a poll finds NEW rows (the cursor right after the last typed character, inside the reserved width), then the cursor and dot blink twice in sync and the cursor goes for good. Stale (last sync over 30 min): dimmed red dot, static. Failing: gray dot, static; the nav reads "Feed unreachable · retrying". Reduced motion: static, solid red dot.
 - The wire's 24-hour line: its red "now" dot dims once per poll (`trace.module.css`). Reduced motion: none.
+- Wire rows with the red edge: the vendor mark or icon breathes in red (`mark-pulse`, 3s, opacity 1 to 0.3), every row in step, for as long as it is on the page. Opacity only and in about ten steps a second, so it costs no layout or repaint and little else on a page open all day; a hidden tab draws nothing. Reduced motion: steady red.
 - The condensed bar's clock ticks seconds; the landing's date line and the nav's UTC time change each minute.
 - New rows fade in from the top and get a small red dot left of the headline (in the gutter, so nothing shifts): three pulses, then solid, gone at 10 minutes; expanding the row clears it. Rows that arrive while the tab is hidden pulse on return. More than 5 at once: only the top 5 pulse. No dots on first load. Reduced motion: a solid dot.
 - Bar cells fill left to right on first paint and for new rows.

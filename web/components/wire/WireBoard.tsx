@@ -94,7 +94,7 @@ const toTop = () => window.scrollTo({ top: 0, behavior: calm() ? "auto" : "smoot
 const STORIES = "stories"
 
 /** The wire: its header, the strip (trending, severity, the last 24 hours), then the feed with its
- * tabs and filters, newest first and sized by severity, beside the rail (exploited CVEs, services,
+ * tabs and filters, newest first with what matters larger, beside the rail (exploited CVEs, services,
  * Elsewhere). */
 export function WireBoard({ initial }: { initial: WireData }) {
   const [filters, setFilters] = useState(initial.filters)

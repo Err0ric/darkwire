@@ -60,7 +60,7 @@ for (const [width, height] of SIZES) {
       }
     })
     console.log(`${width}x${height}`, JSON.stringify(look))
-    expect(look.biggest).toBeLessThanOrEqual(22)
+    expect(look.biggest).toBeLessThanOrEqual(18)
     expect(look).toMatchObject({ high: 0, out: 0, cut: [], touch: false })
     expect(look.count).toMatch(/^Last 24 hours \d+ stor(y|ies)$/)
     if (width > height && width >= 1024) {
@@ -177,6 +177,34 @@ for (const [width, height] of CLICKED) {
     await expect(page).toHaveURL(/\/services\?.*open=/)
   })
 }
+
+test("the mark pulses red on exactly the rows with the red edge, in step, and holds still for reduced motion", async ({ page }) => {
+  const marks = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll("article [role=group]")].map((row) => {
+        const mark = row.firstElementChild!
+        const run = mark.getAnimations()[0]
+        return {
+          edge: getComputedStyle(row, "::before").content !== "none",
+          red: getComputedStyle(mark).color === "rgb(220, 38, 38)",
+          start: run ? run.startTime : null,
+          opacity: getComputedStyle(mark).opacity,
+          left: mark.getBoundingClientRect().left,
+        }
+      }),
+    )
+  await page.goto("/wire", { waitUntil: "networkidle" })
+  await expect(page.locator('[aria-label="Vendor"]')).toHaveCount(1)
+  const moving = await marks()
+  expect(moving.filter((m) => m.edge).length).toBeGreaterThan(1)
+  for (const m of moving) expect(m).toMatchObject({ red: m.edge, start: m.edge ? 0 : null, left: moving[0].left })
+  // Rows that come later join in: another filter draws its rows anew.
+  await page.getByRole("button", { name: /^Critical \d/ }).click()
+  await expect(page).toHaveURL(/severity=critical/)
+  await expect.poll(async () => (await marks()).every((m) => m.edge && m.start === 0)).toBe(true)
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  for (const m of await marks()) expect(m).toMatchObject({ red: true, start: null, opacity: "1" })
+})
 
 test("a spike shows its story and CVE under the pointer and on keyboard focus", async ({ page }) => {
   await open(page, 1920, 1080)

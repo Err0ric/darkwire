@@ -50,6 +50,9 @@ for (const [width, height] of SIZES) {
         // Names over the line stay clear of the words above it and of the drawing's sides.
         high: names.filter((r) => { const t = title.getBoundingClientRect(); return r.top + 2 < t.bottom - 2 && r.left < t.right && r.right > t.left }).length,
         out: names.filter((r) => r.right > innerWidth || r.left < 0).length,
+        // The title with its count, and whether it runs into the line beside it.
+        count: document.getElementById("trace-title")!.textContent,
+        touch: (() => { const t = title.getBoundingClientRect(), d = rect(document.querySelector("[data-trace]")!); return t.left < d.right && t.bottom > d.top + 2 && t.top < d.bottom })(),
         // No single-line label of the strip or rail runs into its neighbor.
         cut: [...document.querySelectorAll<HTMLElement>("main h2, main section button span, header a, header p")]
           .filter((e) => e.offsetParent && !e.className.includes("max-md:tap") && getComputedStyle(e).overflow !== "hidden" && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline")
@@ -58,7 +61,8 @@ for (const [width, height] of SIZES) {
     })
     console.log(`${width}x${height}`, JSON.stringify(look))
     expect(look.biggest).toBeLessThanOrEqual(22)
-    expect(look).toMatchObject({ high: 0, out: 0, cut: [] })
+    expect(look).toMatchObject({ high: 0, out: 0, cut: [], touch: false })
+    expect(look.count).toMatch(/^Last 24 hours \d+ stor(y|ies)$/)
     if (width > height && width >= 1024) {
       expect(Math.abs(look.rail - look.first)).toBeLessThanOrEqual(2)
       expect(look.inside).toBeGreaterThanOrEqual(height >= 1000 ? 12 : 3)

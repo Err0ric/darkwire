@@ -16,8 +16,8 @@ import { shouldToggle } from "@/lib/toggle"
 // /cves: every CVE on the board. Search plus combinable filter chips, both mirrored in the URL
 // (?kev=1&exploited=1&sev=critical,high&fix=none&q=citrix). "Exploited" is KEV or on ENISA's list.
 // Default order: KEV first, then exploited, then CVSS, then newest; a header click sorts by that
-// column (the default order breaks ties). A row click expands the wire's expanded row in place;
-// the CVE ID is the /cve/[id] permalink. Under 768px each row is one full-width cell (PhoneCell)
+// column (the default order breaks ties). A row click expands the wire's expanded row in place, on
+// the CVE ID too: it is a real link to /cve/[id] (search engines, a new tab, the keyboard). Under 768px each row is one full-width cell (PhoneCell)
 // with every value in it, so nothing scrolls sideways, and a Sort menu stands in for the headers.
 
 type Key = "cve" | "vendor" | "cvss" | "epss" | "exploited" | "patch" | "published"
@@ -326,7 +326,7 @@ function Row({ row: r, expanded, onToggle }: { row: CveRow; expanded: boolean; o
       className={cn("h-12 text-[13px] hover:bg-surface", clickable && "cursor-pointer", expanded ? "bg-surface" : "border-b border-hairline")}
     >
       <td colSpan={COLUMNS.length} className="px-4 py-3 md:hidden">
-        <PhoneCell row={r} state={clickable ? (expanded ? "Expanded. " : "Collapsed. ") : null} now={now} />
+        <PhoneCell row={r} state={clickable ? (expanded ? "Expanded. " : "Collapsed. ") : null} onToggle={clickable ? onToggle : undefined} now={now} />
       </td>
       {/* Not the first cell any more, so it takes the gutter itself. */}
       <td className={cn(CELL, "py-2 max-md:hidden md:pl-6")} title={[r.vendor_name, r.product].filter(Boolean).join(" · ") || undefined}>
@@ -336,12 +336,11 @@ function Row({ row: r, expanded, onToggle }: { row: CveRow; expanded: boolean; o
         <span className="mt-0.5 block truncate text-xs leading-4 text-muted">{r.product}</span>
       </td>
       <td className={cn(CELL, "py-2 max-md:hidden")}>
-        <Link
-          href={`/cve/${r.id}`}
-          className="block font-mono text-xs leading-4 text-fg-2 outline-none hover:text-fg focus-visible:text-fg"
-        >
-          {r.id}
-        </Link>
+        <CveLink
+          id={r.id}
+          onToggle={clickable ? onToggle : undefined}
+          className="block w-fit font-mono text-xs leading-4 text-fg-2 outline-none hover:text-fg focus-visible:text-fg"
+        />
         <span className="mt-0.5 block truncate text-[13px] leading-4 text-fg-2" title={r.description ?? undefined}>
           {r.description}
         </span>
@@ -365,8 +364,24 @@ function Row({ row: r, expanded, onToggle }: { row: CveRow; expanded: boolean; o
   )
 }
 
+/** The CVE ID: a link to its page that, on a plain click, toggles the row like the rest of it. Ctrl,
+ * Cmd, Shift or a middle click open the page as any link, and so does Enter on the link itself
+ * (a click with no pointer: detail 0). A row with nothing to expand keeps the plain link. */
+function CveLink({ id, onToggle, className }: { id: string; onToggle?: () => void; className: string }) {
+  function onClick(e: MouseEvent<HTMLAnchorElement>) {
+    if (!onToggle || e.detail === 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    e.preventDefault() // the row's own handler leaves links alone
+    if (shouldToggle(e.currentTarget.parentElement, e.currentTarget.closest("tr"))) onToggle()
+  }
+  return (
+    <Link href={`/cve/${id}`} onClick={onClick} className={className}>
+      {id}
+    </Link>
+  )
+}
+
 /** A phone row: vendor and date, the CVE, then the score line and a quiet line with the rest. */
-function PhoneCell({ row: r, state, now }: { row: CveRow; state: string | null; now: number | null }) {
+function PhoneCell({ row: r, state, onToggle, now }: { row: CveRow; state: string | null; onToggle?: () => void; now: number | null }) {
   const name = [r.vendor_name, r.product].filter(Boolean).join(" · ")
   return (
     <>
@@ -377,12 +392,11 @@ function PhoneCell({ row: r, state, now }: { row: CveRow; state: string | null; 
           <Published at={r.published_at} now={now} />
         </span>
       </span>
-      <Link
-        href={`/cve/${r.id}`}
+      <CveLink
+        id={r.id}
+        onToggle={onToggle}
         className="tap mt-1.5 inline-block font-mono text-xs leading-4 text-fg-2 outline-none hover:text-fg focus-visible:text-fg"
-      >
-        {r.id}
-      </Link>
+      />
       {r.description && <span className="mt-1 line-clamp-2 text-[13px] leading-[18px] text-fg-2">{r.description}</span>}
       {(r.cvss !== null || exploitRank(r) > 0) && (
         <span className="mt-2 flex items-center gap-4 font-mono text-xs">

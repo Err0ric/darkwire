@@ -8,8 +8,10 @@ const LIST = /\/cves(\?.*)?$/
 async function open(page: Page, width: number, height: number, query = "") {
   await page.setViewportSize({ width, height })
   await page.goto(`/cves${query}`)
-  // The dates are written by the browser: once one shows, the rows answer clicks.
+  // The dates are written by the browser: once one shows, the rows answer clicks. Just after load a
+  // hidden streamed copy of the table can still be in the document.
   await expect(page.locator("tbody time:visible").first()).toBeVisible()
+  await expect(page.locator("table")).toHaveCount(1)
 }
 
 /** Clicks the row of `id` at a point of one of its parts, and expects it to open there, then close. */

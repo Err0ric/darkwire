@@ -18,7 +18,12 @@ jobs:
           - { what: all 2, data: copy, args: "" }
           - { what: list repeated 1, data: copy, args: "cves.spec.ts --repeat-each=8" }
           - { what: list repeated 2, data: copy, args: "cves.spec.ts --repeat-each=8" }
-          - { what: list on live data, data: live, args: "cves.spec.ts" }
+          - { what: list on live data 1, data: live, args: "cves.spec.ts --fully-parallel --shard=1/6" }
+          - { what: list on live data 2, data: live, args: "cves.spec.ts --fully-parallel --shard=2/6" }
+          - { what: list on live data 3, data: live, args: "cves.spec.ts --fully-parallel --shard=3/6" }
+          - { what: list on live data 4, data: live, args: "cves.spec.ts --fully-parallel --shard=4/6" }
+          - { what: list on live data 5, data: live, args: "cves.spec.ts --fully-parallel --shard=5/6" }
+          - { what: list on live data 6, data: live, args: "cves.spec.ts --fully-parallel --shard=6/6" }
     services:
       postgres:
         image: postgres:16

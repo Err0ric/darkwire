@@ -1,0 +1,56 @@
+# Temporary: browser tests for this branch. Removed before a merge.
+name: search-check
+on:
+  push:
+    branches: [feat/search-visibility]
+    paths: [.github/workflows/search-check.yml]
+permissions:
+  contents: read
+jobs:
+  test:
+    name: ${{ matrix.data }} ${{ matrix.ref }} ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+        data: [copy, live]
+        ref: [main, feat/search-visibility]
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: darkwire, POSTGRES_PASSWORD: darkwire, POSTGRES_DB: darkwire }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U darkwire" --health-interval 3s --health-timeout 5s --health-retries 20
+    env:
+      NEXT_PUBLIC_API_URL: ${{ matrix.data == 'copy' && 'http://localhost:8000' || 'https://api.darkwire.tech' }}
+      INGEST_ENABLED: "false"
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ matrix.ref }}" }
+      - uses: actions/checkout@v4
+        with: { path: .harness, sparse-checkout: .github }
+      - uses: actions/setup-python@v5
+        if: matrix.data == 'copy'
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: api/requirements.txt }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - name: a copy of the board, served by this version's API
+        if: matrix.data == 'copy'
+        working-directory: api
+        run: |
+          pip install -q -r requirements.txt
+          alembic upgrade head
+          python ../.harness/.github/search-check/seed_copy.py
+          (python ../.harness/.github/search-check/serve.py > /tmp/api.log 2>&1 &)
+          timeout 60 bash -c 'until curl -sf -o /dev/null localhost:8000/healthz; do sleep 1; done'
+      - run: npm ci && npm run build && npx playwright install --with-deps chromium
+        working-directory: web
+      - name: browser tests
+        working-directory: web
+        run: |
+          (npm start > /tmp/web.log 2>&1 &) ; timeout 60 bash -c 'until curl -sf -o /dev/null localhost:3000/cves; do sleep 1; done'
+          npx playwright test --workers=1 --shard=${{ matrix.shard }}/3
+      - if: always()
+        run: tail -30 /tmp/web.log; tail -30 /tmp/api.log || true

@@ -105,6 +105,20 @@ def _article_facts(found: dict | None) -> ArticleFacts | None:
     return ArticleFacts(affected=affected, fixed=fixed, fixed_branches=branches) if affected or fixed else None
 
 
+def detail_of(item: Item, msrc: MsrcUpdate | None) -> ItemDetail:
+    """A row with everything its open panel shows."""
+    return ItemDetail(
+        **_feed_fields(item),
+        excerpt=None if item.summary else row_excerpt(item),
+        article_facts=_article_facts(item.facts),
+        action=item.action,
+        patch_url=item.patch_url,
+        first_seen_at=item.first_seen_at,
+        cve=CveDetail.model_validate(item.cve) if item.cve else None,
+        msrc=MsrcDetail.model_validate(msrc) if msrc else None,
+    )
+
+
 @router.get("/feed", response_model=FeedPage)
 @read_limit
 @heavy_limit
@@ -184,16 +198,7 @@ async def item_detail(request: Request, item_id: int, session: AsyncSession = De
     if item is None:
         raise HTTPException(404, "item not found")
     msrc = await session.get(MsrcUpdate, item.cve_id) if item.cve_id else None
-    return ItemDetail(
-        **_feed_fields(item),
-        excerpt=None if item.summary else row_excerpt(item),
-        article_facts=_article_facts(item.facts),
-        action=item.action,
-        patch_url=item.patch_url,
-        first_seen_at=item.first_seen_at,
-        cve=CveDetail.model_validate(item.cve) if item.cve else None,
-        msrc=MsrcDetail.model_validate(msrc) if msrc else None,
-    )
+    return detail_of(item, msrc)
 
 
 @router.get("/elsewhere", response_model=list[ElsewhereItem])

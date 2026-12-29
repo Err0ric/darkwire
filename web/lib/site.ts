@@ -4,10 +4,11 @@
 export const SITE_URL = "https://darkwire.tech"
 export const REPO_URL = "https://github.com/Err0ric/darkwire"
 
-/** Pages with a stable address. Permalinks (/item, /cve) come and go with the board and are left out. */
+/** Pages with a stable address. CVE pages last too and are added from the API (app/sitemap.ts);
+ * /item permalinks go with the board after 14 days and are left out. */
 export const STATIC_ROUTES = ["/", "/wire", "/cves", "/vendors", "/services"] as const
 
-/** Every address in the sitemap: the static pages, then one page per vendor slug. */
+/** The sitemap's fixed addresses: the static pages, then one page per vendor slug. */
 export function sitemapPaths(vendorSlugs: Iterable<string>): string[] {
   return [...STATIC_ROUTES, ...[...vendorSlugs].sort().map((slug) => `/vendor/${slug}`)]
 }

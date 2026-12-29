@@ -22,16 +22,18 @@ This file is the spec. Measurements and tuning values live in the code (componen
 | `/` | A calm landing page on one screen: the wordmark lockup, the board's last 24 hours as a trace and a short log, the latest headline, and the way into the wire. |
 | `/wire` | The all-day screen: trending, severity and the last 24 hours in a strip, then the feed, newest first and sized by severity, with tabs, vendor filter and search, beside the rail. |
 | `/cves` | Every CVE on the board in one sortable, filterable table, expanding into the same detail as the wire. Under 768px each CVE is one full-width block (vendor and date, ID, two lines of description, score and KEV or EXPLOITED, EPSS and patch) with a Sort menu for the column headers: nothing scrolls sideways. |
-| `/vendors`, `/vendor/[slug]` | Pick vendors for your stack; everything tagged to one vendor over the last 14 days. |
-| `/item/[id]`, `/cve/[id]` | Permalinks that open the expanded row. |
+| `/vendors`, `/vendor/[slug]` | Pick vendors for your stack; everything tagged to one vendor over the last 14 days, then `Earlier CVEs`: its CVEs that have left the board, one line each. |
+| `/item/[id]`, `/cve/[id]` | Permalinks that open the expanded row. `/item` goes with the board after 14 days. `/cve` lasts: see CVE pages. |
 | `/services` | Third-party service status: what is impacted now, and 24 hours of history per service. |
 | `/sources` | Every feed we ingest, how tagging works, what KEV and EPSS mean. Plain, not a pitch. (Not built yet.) |
 | `/feed.xml`, `/feed.json` | Our own output for other people's tools. (Not built yet.) |
-| `/robots.txt`, `/sitemap.xml`, `/.well-known/security.txt` | For crawlers and security researchers (`web/lib/site.ts`). The sitemap lists the static pages and one page per vendor, never permalinks. |
+| `/robots.txt`, `/sitemap.xml`, `/.well-known/security.txt` | For crawlers and security researchers (`web/lib/site.ts`). The sitemap lists the static pages, one page per vendor and every CVE page NVD describes, never `/item`. |
 
 No pricing, login, signup, newsletter, about-us hero, or footer CTA. Ever.
 
-- Every page sets its own meta description and a canonical address without `?stack=`, `?theme=` or any other query, so a shared stack link is not indexed as its own page.
+- Every page sets its own title, meta description, link preview (Open Graph and X) and canonical address through `pageMeta()` (`web/lib/meta.ts`). Titles say what the page is in the words people search for; the page's own heading stays short. The canonical address is without `?stack=`, `?theme=` or any other query, so a shared stack link is not indexed as its own page. An `/item` with a CVE names that CVE's page as its canonical.
+- Structured data (`web/components/JsonLd.tsx`): WebSite on `/`, WebPage and breadcrumbs on `/cve`, breadcrumbs on `/vendor`. Never NewsArticle: the reporting is the outlets', and they are cited.
+- An unknown CVE, vendor or row answers a real 404. So `/cve`, `/vendor/[slug]` and `/item` have no `loading.tsx`, their own or a parent's: once a placeholder is sent the status is fixed at 200. The landing and its skeleton sit in `app/(home)` for that reason.
 - Every page has exactly one H1 and the same page header (`PageHeader`): the title, the counts line under it. The wire has its own header instead (see Wire), with its H1 for screen readers.
 - A page that cannot render (usually the API not answering) shows the same header titled "Feed unreachable" with "Try again" and "Home", never the framework's default screen.
 - Nav, on every page but `/wire` (its own header has the same tabs, and so does the condensed bar): the wordmark, then `WIRE` (a small outlined button, red outline on `/wire`), Vendors, `CVEs` and `Services` (a status dot only when something is wrong, the detail in an instant tooltip), together and in the wire header's order on every page; on the right the UTC time (not on `/`, which shows its own), "Synced N min ago", and the theme picker (an icon, never a dot).
@@ -78,7 +80,7 @@ Built for wall displays as much as laptops. Primary targets: 1920x1080 and 2560x
 
 - One container on every page (`page-frame`): nav and content share the same gutters and left edge. From 1600px on a landscape screen it is a centered block as wide as three columns (`--left-rail-w`, `--rail-w`, `--col-gap` and the feed's cap `--feed-max`, 1120px, in `globals.css`) once that is narrower than the screen; extra width goes to equal outer margins. The wire is its own block (`wire-frame`): a feed of up to 1640px and the rail, 2130px in all. A feed never grows past `--feed-max`, so short headlines stay near their data columns.
 - The feed column keeps the data columns (CVE ID, score, bar, badge, age, chevron) near the headline; the headline absorbs width. Narrow feeds drop the CVE ID column (container query).
-- Loading skeletons (`loading.tsx`) in each page's real shape, and space reserved for anything filled in after mount, so nothing moves when data arrives. CLS under 0.05 at every size. Fill the height with rows, never a fixed count.
+- Loading skeletons (`loading.tsx`) in each page's real shape (except the pages that can answer 404, see Pages), and space reserved for anything filled in after mount, so nothing moves when data arrives. CLS under 0.05 at every size. Fill the height with rows, never a fixed count.
 - Sticky header: the nav sticks on every page but `/wire`. There, once the tabs reach the top, a condensed bar (nav, compact counts, clock) appears with the tabs, day labels and "N new ↑" stuck under it; under 900px it holds the wordmark and links only, with the day labels and "N new ↑" stuck right under it. Nothing sticky shifts layout.
 - Kiosk: key `f` (or `?kiosk=1`) hides nav and rail and scales type about 15%; on `/wire` the header, strip and feed stay. `f` again leaves it.
 - Tap targets: at 390px wide every link, button and input is at least 44x44 (invisible hit areas, `max-md:tap`); nothing changes on desktop.
@@ -196,6 +198,7 @@ One page, meant to be left open all day and read from a desk: today's stories ne
 
 ## Board events and /activity
 
+- CVE pages (`api/app/cve_pages.py`): when a CVE's last row leaves the board, what its page shows is stored in `cve_pages` (about 2 KB each, kept for good) and `/cve/[id]` keeps working, with a line saying since when it is off the board. The copy is from that day, except KEV and the ENISA list, which are read live; "no fix" is not repeated, and the feed's excerpt is not kept. On the page of a CVE that shares its row with others, the scores and versions are that CVE's own. Nothing else reads the table: counts, `/cves` and the wire see only the board.
 - `board_events` (`api/app/events.py`): what the board did, recorded in the same transaction as the change it describes, kept 7 days, public facts only: `ingest`, `kev`, `nvd`, `cluster`, `services`, `summary`.
 - `GET /activity`: rows per hour over 24 hours (by first article's published time), the busiest hour of the last 7 days, and the last events of the last 24 hours, recorded events merged with events derived from the data so the log is full right after a deploy.
 

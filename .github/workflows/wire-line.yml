@@ -1,0 +1,66 @@
+# TEMPORARY, for test/wire-line-alone only.
+name: wire-line
+on:
+  push:
+    branches: [test/wire-line-alone]
+permissions:
+  contents: read
+env:
+  NEXT_PUBLIC_API_URL: http://localhost:8000
+  NEXT_TELEMETRY_DISABLED: "1"
+jobs:
+  full:
+    name: full on a copy of the board
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: darkwire, POSTGRES_PASSWORD: darkwire, POSTGRES_DB: darkwire }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U darkwire" --health-interval 3s --health-timeout 5s --health-retries 20
+    env: { INGEST_ENABLED: "false" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: api/requirements.txt }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - working-directory: api
+        run: |
+          pip install -q -r requirements.txt
+          alembic upgrade head
+          python ../.github/check/seed_copy.py
+          (python ../.github/check/serve.py > /tmp/api.log 2>&1 &)
+          timeout 60 bash -c 'until curl -sf -o /dev/null localhost:8000/healthz; do sleep 1; done'
+      - working-directory: web
+        run: npm ci && npm run lint && npm test && npm run build && npx playwright install --with-deps chromium
+      - working-directory: web
+        run: |
+          (npm start > /tmp/web.log 2>&1 &) ; timeout 60 bash -c 'until curl -sf -o /dev/null localhost:3000/wire; do sleep 1; done'
+          npx playwright test --workers=1
+  idle:
+    name: idle test on live data, ${{ matrix.ref }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [main, feat/wire-line-taller]
+    env: { WHICH: "${{ matrix.ref }}" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ matrix.ref }}", persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { path: .harness, sparse-checkout: .github, persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - working-directory: web
+        run: npm ci && npm run build && npx playwright install --with-deps chromium
+      - working-directory: web
+        run: |
+          (node ../.harness/.github/check/cache.mjs > /tmp/cache.log 2>&1 &)
+          (npm start > /tmp/web.log 2>&1 &) ; timeout 60 bash -c 'until curl -sf -o /dev/null localhost:3000/wire; do sleep 1; done'
+          cp ../.harness/.github/check/idle.spec.ts tests/e2e/zz-idle.spec.ts
+          npx playwright test --workers=1 --repeat-each=6 -g "left alone|idle steps"

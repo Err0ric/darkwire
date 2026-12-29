@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import { connection } from "next/server"
 
 import { WireBoard } from "@/components/wire/WireBoard"
-import { BOARD_QUERY, feedQuery, parseSeverity, stackCriticalQuery, TABS, type BoardData, type Filters, type WireData, type WireTab } from "@/lib/wire"
+import { BOARD_QUERY, feedQuery, parseFilters, stackCriticalQuery, type BoardData, type WireData } from "@/lib/wire"
 import { parseStack } from "@/lib/stack"
 import { getElsewhere, getFeed, getKev, getServices, getStatus, getVendors } from "@/lib/api"
 import { pageMeta } from "@/lib/meta"
@@ -26,15 +26,8 @@ async function loadBoard(): Promise<BoardData> {
 export default async function Wire({ searchParams }: PageProps<"/wire">) {
   await connection()
   const params = await searchParams
-  const tab = one(params.tab) as WireTab
   const stack = parseStack(one(params.stack))
-  const filters: Filters = {
-    tab: TABS.some(([t]) => t === tab) || (tab === "stack" && stack.length > 0) ? tab : "all",
-    vendor: one(params.vendor),
-    q: one(params.q),
-    severity: parseSeverity(one(params.severity)),
-    window: one(params.window) === "24h" ? "24h" : "",
-  }
+  const filters = parseFilters((key) => one(params[key]), stack)
 
   const [feed, status, vendors, elsewhere, kev, critical, services, board] = await Promise.allSettled([
     getFeed({ ...feedQuery(filters, stack), limit: 50 }),

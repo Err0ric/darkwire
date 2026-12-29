@@ -159,7 +159,7 @@ One page, meant to be left open all day and read from a desk: today's stories ne
 ### Header and strip
 
 - Header (`WireHead.tsx`, in place of the nav; scrolls away): wordmark, `WIRE` (outlined in red, as the active tab), Vendors, CVEs, Services, stories and Criticals since local midnight, and the clock in the viewer's own format with the date.
-- Strip (`TrendStrip`): two lines of counts, no bars. Trending this week (the five most active vendors) and Severity this week (Critical, its count in red, High, Medium, Low, the 7-day window: `?severity=`; old CVEs excluded so the list matches the count). Vendors and severities are filters: the active one is underlined, again clears it. On phones each line scrolls sideways. The 24-hour line sits beside them from 1280px, else on a row of its own under them; on landscape screens from 1440px (`wide-wire`) its title and "checked" stand right of it, at the page's edge, on the same two lines.
+- Strip (`TrendStrip`): two lines of counts, no bars. Trending this week (the five most active vendors) and Severity this week (Critical, its count in red, High, Medium, Low, the 7-day window: `?severity=`; old CVEs excluded so the list matches the count). Vendors and severities are filters, one at a time (see Filters): the active one is underlined, again clears it. On phones each line scrolls sideways. The 24-hour line sits beside them from 1280px, else on a row of its own under them; on landscape screens from 1440px (`wide-wire`) its title and "checked" stand right of it, at the page's edge, on the same two lines.
 - Last 24 hours (`TraceLine.tsx`): one spike per story on one unbroken line in quiet gray (`--dim`) that runs to the red dot, on half pixels so it stays sharp. Red: Critical, KEV or exploited (never an old CVE), named by vendor (the row's, else the one CISA or NVD gives its CVE), never by an outlet or a CVE ID: with no vendor it goes unnamed. Taller the more stories that vendor has; gray and lower, but never less than 13px, so a slow day still shows its stories: everything else. The number of stories stands beside its title ("Last 24 hours 9 stories"). Names sit in two rows (three on phones) and never touch: right of the spike, else left of it, else a row up; one with no room is left out. The pointer or keyboard focus shows the story, its CVE and score; a click opens it in the feed, clearing the filters when they hide it. Targets are at least 14px wide (28px on phones); stories closer than that share one. The red "now" dot dims once per poll; nothing runs along the line. "checked 12 seconds ago" says the page is alive, in red when the feed or its sources have stopped.
 - The header and line read their own rows every minute (`BOARD_QUERY`, the newest 100), so filters never change them.
 
@@ -171,6 +171,17 @@ One page, meant to be left open all day and read from a desk: today's stories ne
 - A row that becomes critical while the page is scrolled down or filtered shows as a red strip under the tabs, in place of "N new ↑", until it is clicked (it opens the row) or the viewer is back at the top.
 - Left alone for 5 minutes (no pointer, key, wheel or touch) the page closes open rows, clears the filters and goes back to the top, and the pointer hides (`web/lib/idle.ts`).
 - A link that narrows the feed (`?vendor=`, `?tab=`, `?severity=`, `?q=`) opens at the stories on a phone, where the header and strip would hide them.
+
+### Filters
+
+Rules in `web/lib/wire.ts` (`pickCount`, `pickTab`, `pickVendor`, `search`), tested in `web/tests/unit/wire-filters.test.ts`; clicks in `web/tests/e2e/wire-filters.spec.ts`.
+
+- A count of the strip (a vendor, a severity, or a 24-hour count of the condensed bar) shows just that, in place of every other filter, so the list matches its number and is never empty. Again shows everything.
+- Tab, vendor menu and search narrow together. A vendor and a severity never stack: picking one drops the other. Nothing narrows Elsewhere: it drops the filters, and a vendor or a search leaves it.
+- There is always a way back: All (lit only when nothing is filtered) and the WIRE tab clear everything; so does `Clear`, on the first day label's line beside what the feed is narrowed to ("Google · 22 in 14 days"; phones: `Clear` alone).
+- An empty feed names its filters and offers `Show everything`: "Nothing for Google + Ransomware in the last 14 days."
+- Filters live in the address, so a link or a reload keeps them. Each choice is one step for the Back button (a search is one step, however many keys); the page clearing itself when left alone is none.
+- A filter picked while the feed is scrolled down shows its list from the top.
 
 ### Rail
 

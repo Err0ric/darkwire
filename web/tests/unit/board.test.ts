@@ -54,6 +54,15 @@ test("the line stays inside its box and marks only critical, KEV or exploited st
   assert.equal(traceOf([], NOW, { ...TRACE.wide, width: 632 }, none).line, "M0 70.5L594 70.5")
 })
 
+test("the count is every story of the last 24 hours, those sharing a spike included, and the quietest one still stands out", () => {
+  const items = [row(1), row(1.01), row(5, { severity: null, category: "news" }), row(23.9), row(30)]
+  const t = traceOf(items, NOW, { ...TRACE.wide, width: 506 }, none)
+  assert.equal(t.stories, 4)
+  assert.equal(traceOf([], NOW, { ...TRACE.wide, width: 506 }, none).stories, 0)
+  const quiet = traceOf([row(5, { severity: null, category: "news" })], NOW, { ...TRACE.wide, width: 506 }, none)
+  assert.ok(TRACE.wide.base - Math.min(...[...quiet.line.matchAll(/[\d.-]+ ([\d.-]+)/g)].map((m) => Number(m[1]))) >= 13)
+})
+
 test("a red spike is named by vendor, else its CVE record's vendor, else not at all", () => {
   const nameOf = spikeNamer([row(3, { cve_id: "CVE-1" }), row(9, { cve_id: "CVE-1" })], [{ slug: "microsoft", items_7d: 12 }], new Map([["CVE-1", "Mitel"]]))
   assert.deepEqual(nameOf(row(1, { vendor: vendor("Microsoft") })), { name: "Microsoft", stories: 12 })

@@ -76,7 +76,7 @@ export const TRACE: Record<"wide" | "phone", Omit<TraceSize, "width">> = {
 }
 
 /** Spike heights, px. A red one grows from `low` to its drawing's `high` with its vendor's stories. */
-const SPIKE = { low: 16, breach: 13, plain: 9, quiet: 6 } as const
+const SPIKE = { low: 26, breach: 22, plain: 18, quiet: 13 } as const
 
 /** Who a red spike is about, and how many stories that vendor has: this week for one Darkwire tags,
  * else among the newest rows. */
@@ -118,6 +118,8 @@ export interface Trace {
   /** Click targets, left to right, never overlapping: the tallest spike's story first, then any
    * others under the same target. */
   hits: { x: number; from: number; width: number; items: FeedItem[] }[]
+  /** How many stories are on the line, those sharing a spike included. */
+  stories: number
 }
 
 /** The last 24 hours as one line, a spike per story: red for what is critical, KEV or
@@ -213,7 +215,7 @@ export function traceOf(items: readonly FeedItem[], nowMs: number, size: TraceSi
     for (let r = 0; r <= row; r++) taken[r] = s.x - 6
     label(row, false)
   }
-  return { line, hot, labels, hits }
+  return { line, hot, labels, hits, stories: rows.length }
 }
 
 // ---------------------------------------------------------------- KEV by vendor

@@ -55,7 +55,10 @@ export function TraceLine({
     <section aria-labelledby="trace-title">
       <div data-trace-head className="flex items-baseline justify-between gap-4 text-[13px] leading-5 min-[1280px]:justify-end">
         <h2 id="trace-title" className="text-[15px] font-medium whitespace-nowrap text-fg">
-          Last 24 hours
+          Last 24 hours{" "}
+          <span className="ml-1 font-normal text-fg-2">
+            {trace.stories} {trace.stories === 1 ? "story" : "stories"}
+          </span>
         </h2>
         <Checked checkedAt={checkedAt} failed={failed} status={status} />
       </div>

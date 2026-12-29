@@ -169,7 +169,7 @@ export function TrendStrip({
 
 // The 24-hour line's words stand right of it, on the same two lines as the counts.
 const TRACE_BESIDE =
-  "wide-wire:[&>section]:grid wide-wire:[&>section]:grid-cols-[minmax(0,1fr)_10.5rem] wide-wire:[&>section]:items-end wide-wire:[&_[data-trace-head]]:order-1 wide-wire:[&_[data-trace-head]]:flex-col wide-wire:[&_[data-trace-head]]:items-end wide-wire:[&_[data-trace-head]]:gap-2 wide-wire:[&_[data-trace-head]]:leading-6"
+  "wide-wire:[&>section]:grid wide-wire:[&>section]:grid-cols-[minmax(0,1fr)_11.5rem] wide-wire:[&>section]:items-end wide-wire:[&_[data-trace-head]]:order-1 wide-wire:[&_[data-trace-head]]:flex-col wide-wire:[&_[data-trace-head]]:items-end wide-wire:[&_[data-trace-head]]:gap-2 wide-wire:[&_[data-trace-head]]:leading-6"
 
 function CountLine({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (

@@ -1,4 +1,4 @@
-# Temporary: is the "My stack" test flaky, and on which version? Removed before a merge.
+# Temporary: every browser test three times, and the "My stack" one 120 times. Removed before a merge.
 name: search-check
 on:
   push:
@@ -8,10 +8,10 @@ permissions:
   contents: read
 jobs:
   repeat:
-    name: repeat ${{ matrix.ref == 'main' && 'main' || 'branch' }} ${{ matrix.n }}
+    name: ${{ matrix.what }} ${{ matrix.n }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    strategy: { fail-fast: false, matrix: { ref: [main, feat/search-visibility], n: [1, 2, 3, 4] } }
+    strategy: { fail-fast: false, matrix: { include: [{ what: all, n: 1 }, { what: all, n: 2 }, { what: all, n: 3 }, { what: repeat, n: 1 }, { what: repeat, n: 2 }] } }
     services:
       postgres:
         image: postgres:16
@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
-        with: { ref: "${{ matrix.ref }}", path: site }
+        with: { ref: "${{ github.sha }}", path: site }
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip, cache-dependency-path: site/api/requirements.txt }
       - uses: actions/setup-node@v4
@@ -38,7 +38,5 @@ jobs:
         working-directory: site/web
       - working-directory: site/web
         run: |
-          cp ../../.github/search-check/why.spec.ts tests/e2e/why.spec.ts
           (npm start > /tmp/web.log 2>&1 &) ; timeout 60 bash -c 'until curl -sf -o /dev/null localhost:3000/cves; do sleep 1; done'
-          npx playwright test --workers=1 --repeat-each=60 -g "My stack's extra tab" || true
-          npx playwright test --workers=1 --repeat-each=100 why.spec.ts || true
+          npx playwright test --workers=1 ${{ matrix.what == 'repeat' && '--repeat-each=60 -g "extra tab"' || '' }}

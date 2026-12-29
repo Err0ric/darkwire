@@ -137,6 +137,27 @@ class ItemDetail(FeedItem):
     msrc: MsrcDetail | None
 
 
+class CvePageOut(BaseModel):
+    """What /cve/[id] shows. archived_at is set once the CVE has left the board: the page is then a
+    copy from that day, with KEV and the exploited lists as they are now."""
+
+    item: ItemDetail
+    archived_at: datetime | None
+
+
+class CvePageRef(BaseModel):
+    id: str
+    updated_at: datetime  # the newest event on its row
+
+
+class ArchivedCve(BaseModel):
+    id: str
+    headline: str
+    cvss: float | None
+    kev: bool
+    last_event_at: datetime
+
+
 class CveRow(BaseModel):
     id: str
     description: str | None

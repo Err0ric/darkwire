@@ -5,12 +5,13 @@ import { WireBoard } from "@/components/wire/WireBoard"
 import { BOARD_QUERY, feedQuery, parseSeverity, stackCriticalQuery, TABS, type BoardData, type Filters, type WireData, type WireTab } from "@/lib/wire"
 import { parseStack } from "@/lib/stack"
 import { getElsewhere, getFeed, getKev, getServices, getStatus, getVendors } from "@/lib/api"
+import { pageMeta } from "@/lib/meta"
 
-export const metadata: Metadata = {
-  title: "wire",
-  description: "The full board: security news and CVEs in one merged feed, tagged by vendor, scored by CVSS and flagged by KEV.",
-  alternates: { canonical: "/wire" },
-}
+export const metadata: Metadata = pageMeta({
+  title: "Live cybersecurity news feed",
+  description: "The wire: security news and CVEs in one live feed, tagged by vendor, scored by CVSS and flagged when CISA lists them as exploited.",
+  path: "/wire",
+})
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? ""
 

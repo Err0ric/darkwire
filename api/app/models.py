@@ -313,6 +313,22 @@ class ExploitedEntry(Base):
     date_added: Mapped[date] = mapped_column(Date)
 
 
+class CvePage(Base):
+    """What /cve/[id] showed when the CVE's last row left the board (app/cve_pages.py). Kept for
+    good, about 2 KB each. No foreign key: the CVE's own row is dropped with the board's."""
+
+    __tablename__ = "cve_pages"
+
+    cve_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    vendor_slug: Mapped[str | None] = mapped_column(String(64), index=True)
+    detail: Mapped[dict] = mapped_column(JSONB)  # schemas.ItemDetail as JSON
+    # NVD describes it, so the page is worth a line in the sitemap.
+    listed: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_event_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    archived_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class JobState(Base):
     """Small key/value store for scheduled jobs: last KEV fetch, NVD change window, ..."""
 

@@ -5,13 +5,14 @@ import { CveTable } from "@/components/CveTable"
 import { PageHeader } from "@/components/PageHeader"
 import { SiteFooter } from "@/components/SiteFooter"
 import { getCves, type CveRow } from "@/lib/api"
+import { pageMeta } from "@/lib/meta"
 import { parseFilters } from "@/lib/cve-filters"
 
-export const metadata: Metadata = {
-  title: "CVEs",
-  description: "Every CVE on the board in one sortable table, with CVSS, EPSS, KEV and patch status.",
-  alternates: { canonical: "/cves" },
-}
+export const metadata: Metadata = pageMeta({
+  title: "CVE list with CVSS, EPSS, KEV and patch status",
+  description: "Every CVE in the news right now in one sortable table, with CVSS, EPSS, CISA KEV, known exploitation and patch status.",
+  path: "/cves",
+})
 
 // The API serves at most 100 rows a request: read up to 500 in pages.
 const PAGE = 100

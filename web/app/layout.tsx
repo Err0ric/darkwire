@@ -7,7 +7,8 @@ import { AutoUpdate } from "@/components/AutoUpdate"
 import { Kiosk } from "@/components/Kiosk"
 import { Nav } from "@/components/nav"
 import { PrefsProvider } from "@/lib/prefs"
-import OG from "@/lib/og-images.json"
+import { pageMeta, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE } from "@/lib/meta"
+import { SITE_URL } from "@/lib/site"
 import { THEME_CHOICES, THEME_SCRIPT } from "@/lib/stack"
 
 import "./globals.css"
@@ -22,30 +23,16 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 })
 
-const DESCRIPTION = "Security news and CVEs on one live board. No accounts. No ads. No bullshit."
-
 // Link previews (Discord, Slack, X, iMessage, Teams). The images are static files made by
 // scripts/make-og.py (npm run og) writes og.<hash>.gif (the typing lockup) and og.<hash>.png (the
 // still, for X); lib/og-images.json has the current names, so each change is a new URL.
-// Pages set only a title; the template adds " · darkwire" and everything else is inherited.
+// These are the defaults: every page sets its own title, description and preview (lib/meta.ts),
+// and the template adds " · darkwire" to its title.
 export const metadata: Metadata = {
-  metadataBase: new URL("https://darkwire.tech"),
-  title: { default: "darkwire", template: "%s · darkwire" },
-  description: DESCRIPTION,
-  openGraph: {
-    type: "website",
-    siteName: "darkwire.tech",
-    url: "/",
-    title: "darkwire",
-    description: DESCRIPTION,
-    images: [{ url: OG.gif, width: 1200, height: 630, type: "image/gif", alt: "darkwire" }],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "darkwire",
-    description: DESCRIPTION,
-    images: [OG.png],
-  },
+  metadataBase: new URL(SITE_URL),
+  ...pageMeta({ title: SITE_TITLE, description: SITE_DESCRIPTION, path: "/" }),
+  title: { default: SITE_TITLE, template: `%s · ${SITE_NAME}` },
+  alternates: {},
 }
 
 // theme-color: Discord's embed side bar.

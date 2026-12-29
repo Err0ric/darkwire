@@ -42,7 +42,8 @@
   --chip-impact: #1c1010; /* C / I / A at High */
   --on-critical: #ffffff; /* CRITICAL badge text */
   --degraded: #d97706; /* service degraded (amber); major outages use --critical */
-  --strip-ok: #1c1c1c; /* operational hour on the /outages strip: barely above --bg */
+  --strip-ok: #244a34; /* an hour up on the /services strips: clearly green, far quieter than --degraded */
+  --dot-ok: #336347; /* the dot of a service that is up now */
   /* The edge of a KEV, exploited or Critical feed row. */
   --rail-critical: #7f1d1d;
 
@@ -76,7 +77,8 @@ html[data-theme="amber"] {
   --chip-impact: #2a120c;
   --on-critical: #ffffff;
   --degraded: #e08a1e;
-  --strip-ok: #1d1810;
+  --strip-ok: #3b4523;
+  --dot-ok: #53602f;
 }
 
 html[data-theme="phosphor"] {
@@ -103,7 +105,8 @@ html[data-theme="phosphor"] {
   --chip-impact: #26120e;
   --on-critical: #ffffff;
   --degraded: #d9a21b;
-  --strip-ok: #0f1d13;
+  --strip-ok: #1f4a2a;
+  --dot-ok: #33663f;
 }
 
 /* WCAG-minded: pure black, white text, visible hairlines, every text tone >= 7:1 on --bg
@@ -132,7 +135,8 @@ html[data-theme="high-contrast"] {
   --chip-impact: #3d0b0b;
   --on-critical: #ffffff;
   --degraded: #ffb000;
-  --strip-ok: #262626;
+  --strip-ok: #2b8a55;
+  --dot-ok: #3aa86b;
 }
 
 @theme inline {
@@ -159,6 +163,7 @@ html[data-theme="high-contrast"] {
   --color-on-critical: var(--on-critical);
   --color-degraded: var(--degraded);
   --color-strip-ok: var(--strip-ok);
+  --color-dot-ok: var(--dot-ok);
   --color-rail-critical: var(--rail-critical);
 
   --font-sans: var(--font-geist-sans);

@@ -63,6 +63,7 @@ Palette. Use CSS variables, never hardcode in components.
 | `--dim-text` | #7d7d7d | tertiary text: timestamps in rail, separators, pinned (4.66:1 on `--bg` and `--surface`) |
 | `--row-hover` | #111111 | wire row hover (each theme sets its own) |
 | `--accent` | #b91c1c | outlines, HIGH, the wordmark's i-dot when stale (50%) |
+| `--strip-ok`, `--dot-ok` | #244a34, #336347 | an hour up on the `/services` strips, and the dot of a service that is up; nowhere else |
 | `--critical` | #dc2626 | CRITICAL fill, outlines, focus ring |
 | `--critical-text` | #e14343 | red text: KEV, EXPLOITED, arrows, errors (4.6:1) |
 
@@ -146,6 +147,7 @@ Claude Haiku writes the row summary and the What to do workaround sentence. Rule
 
 Third-party status from each vendor's official source, polled every 3 minutes (`api/app/services.py`). States: operational, degraded (amber `--degraded`), major (`--critical`), unknown. Statuspage services follow the page's own overall indicator; an incident rated "none" is not an outage. The worst state per UTC hour is kept for 24 hours; incidents for 7 days.
 
+- `/services` shows uptime as well as problems. Up means the vendor's status page was read in that hour and never reported a problem, not that we tested the service; the legend says so. On the strips an hour up is a quiet green block, a degraded or major one is taller, and one with no reading is a dashed outline, never counted as up: color is never the only sign. Beside the name, hours and never a percentage (one short problem colors its whole hour): `up 24h`, `degraded 4h · up 20h` (`web/lib/uptime.ts`).
 - An open event not updated in 72 hours is stale: it never counts toward a state, the rail or the unseen indicator, and `/services` lists it collapsed under "Stale".
 - The rail lists every tracked service: impacted ones first (incident title on hover), then the rest in a compact grid. `?services=aws,m365,slack` picks the viewer's own set (listed first), with the same rules as `?stack=`. Each name opens that service on `/services`, expanded.
 - A major outage of a picked service (else of the default set: AWS, Azure, Microsoft 365, Google Cloud, Cloudflare, GitHub, Slack, Okta) fires the unseen indicator like a Critical row.

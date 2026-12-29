@@ -8,6 +8,7 @@ import { byImpact, isImpacted, StateDot } from "@/components/ServiceBits"
 import { SiteFooter } from "@/components/SiteFooter"
 import { getServices, type ServiceOut, type ServicesOut, type ServiceState } from "@/lib/api"
 import { age, useNow } from "@/lib/time"
+import { tally, uptimeWords } from "@/lib/uptime"
 
 // /services: one screen. Header and a legend, "Impacted now" (one line per impacted service,
 // with the incident), then the four groups as columns: each service's name line (state dot,
@@ -107,24 +108,31 @@ function ImpactedNow({ services, total, now }: { services: ServiceOut[]; total: 
   )
 }
 
-const SWATCH: [string, string][] = [
-  ["bg-strip-ok", "operational"],
-  ["bg-degraded", "degraded"],
-  ["bg-critical", "major"],
-  ["bg-transparent ring-1 ring-inset ring-rule", "no data"],
-]
+// An hour up is a quiet green block. A problem hour also stands taller and an hour with no reading is
+// a dashed outline, so the strip never relies on color alone.
+const CELL: Record<ServiceState, string> = {
+  operational: "h-2.5 bg-strip-ok",
+  degraded: "h-3.5 bg-degraded",
+  major: "h-3.5 bg-critical",
+  unknown: "h-2.5 border border-dashed border-dim",
+}
+const CELL_WORD: Record<ServiceState, string> = { operational: "up", degraded: "degraded", major: "major", unknown: "no data" }
+const LEGEND: ServiceState[] = ["operational", "degraded", "major", "unknown"]
 
-/** What the strips mean, once, under the header. */
+/** What the strips mean and where they come from, once, under the header. "Up" is what the vendor
+ * reports: nothing here tests the service itself. */
 function Legend() {
   return (
     <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] leading-4 text-muted">
-      {SWATCH.map(([cls, label]) => (
-        <span key={label} className="inline-flex items-center gap-1.5">
-          <span aria-hidden className={cn("inline-block h-2.5 w-[5px]", cls)} />
-          {label}
+      {LEGEND.map((state) => (
+        <span key={state} className="inline-flex items-center gap-1.5">
+          <span aria-hidden className={cn("inline-block w-2.5", CELL[state])} />
+          {CELL_WORD[state]}
         </span>
       ))}
-      <span className="text-dim-text">each block = 1 hour, your local time</span>
+      <span className="text-dim-text">
+        each block = 1 hour, your local time · read from each vendor&apos;s status page every 3 min
+      </span>
     </p>
   )
 }
@@ -159,41 +167,40 @@ function cellStart(i: number, count: number, nowMs: number): Date {
   return new Date(Math.floor(nowMs / HOUR) * HOUR - (count - 1 - i) * HOUR)
 }
 
-/** Impacted now: only the impacted hours in the state's color ("6h of 24h", or "6h since 11:00"
- * when tracking covers less than 24 hours). Otherwise "100%" when every tracked hour was
- * operational, else "major 2h · degraded 6h", plus "since 16:00" for a shorter window. */
-function Summary({ hours, now, state }: { hours: ServiceState[]; now: number | null; state: ServiceState }) {
-  const major = hours.filter((h) => h === "major").length
-  const degraded = hours.filter((h) => h === "degraded").length
-  const first = hours.findIndex((h) => h !== "unknown")
-  const since = now !== null && first > 0 ? hm(cellStart(first, hours.length, now)) : null
-  if (first < 0) return <span className="ml-auto shrink-0 pl-2 font-mono text-xs text-dim-text">no data</span>
-  // Impacted now: the name line already says the state, so only how long, in its color.
-  if (state === "major" || state === "degraded") {
-    const hrs = major + degraded
-    return (
-      <span className={cn("ml-auto shrink-0 pl-2 font-mono text-xs whitespace-nowrap", state === "major" ? "text-critical-text" : "text-degraded")}>
-        {since ? `${hrs}h since ${since}` : `${hrs}h of 24h`}
-      </span>
-    )
+/** The strip in hours: "up 24h", or what went wrong first: "major 2h · degraded 3h · up 17h · no data
+ * 2h". Hours, not a percentage: the worst reading colors its whole hour, so a ten-minute problem
+ * would read as 4% down. Impacted now, the name line already says the state: "4h · up 20h", in its
+ * color. In a narrow column the last parts give way to the service's name; the strip still shows them. */
+function Summary({ hours, state }: { hours: ServiceState[]; state: ServiceState }) {
+  const { up, degraded, major, noData } = tally(hours)
+  if (noData === hours.length) {
+    return <span className="ml-auto shrink-0 pl-2 font-mono text-xs text-dim-text">no data</span>
   }
+  const now = state === "major" || state === "degraded"
+  const both = !now && major > 0 && degraded > 0
+  const problems = now
+    ? [{ key: "now", cls: state === "major" ? "text-critical-text" : "text-degraded", text: `${major + degraded}h` }]
+    : [
+        { key: "major", cls: "text-critical-text", text: major > 0 && `major ${major}h` },
+        { key: "degraded", cls: "text-degraded", text: degraded > 0 && `degraded ${degraded}h` },
+      ].filter((p) => p.text)
+  const parts = [
+    ...problems,
+    { key: "up", cls: "text-fg-2", hide: both && "@max-[390px]:hidden", text: `up ${up}h` },
+    ...(noData > 0
+      ? [{ key: "none", cls: "text-dim-text", hide: both ? "@max-[480px]:hidden" : problems.length > 0 && "@max-[400px]:hidden", text: `no data ${noData}h` }]
+      : []),
+  ] as { key: string; cls: string; hide?: string | false; text: string }[]
   return (
     <span className="ml-auto shrink-0 pl-2 font-mono text-xs whitespace-nowrap">
-      {major > 0 && <span className="text-critical-text">major {major}h</span>}
-      {major > 0 && degraded > 0 && <span className="text-dim-text"> · </span>}
-      {degraded > 0 && <span className="text-degraded">degraded {degraded}h</span>}
-      {major === 0 && degraded === 0 && <span className="text-dim-text">100%</span>}
-      {since && <span className="text-dim-text"> · since {since}</span>}
+      {parts.map(({ key, cls, hide, text }, i) => (
+        <span key={key} className={cn(cls, hide)}>
+          {i > 0 && <span className="text-dim-text"> · </span>}
+          {text}
+        </span>
+      ))}
     </span>
   )
-}
-
-const CELL_WORD: Record<ServiceState, string> = { operational: "operational", degraded: "degraded", major: "major", unknown: "no data" }
-const CELL: Record<ServiceState, string> = {
-  operational: "bg-strip-ok",
-  degraded: "bg-degraded",
-  major: "bg-critical",
-  unknown: "bg-transparent ring-1 ring-inset ring-rule",
 }
 
 /** The 24-hour strip with an instant tooltip: hover a cell, or focus the strip and move with
@@ -206,12 +213,11 @@ function Strip({ hours, name }: { hours: ServiceState[]; name: string }) {
     const start = cellStart(i, hours.length, now)
     return `${hm(start)}–${hm(new Date(start.getTime() + HOUR))} · ${CELL_WORD[hours[i]]}`
   }
-  const impacted = hours.filter((h) => h === "degraded" || h === "major").length
   return (
     <div
       role="group"
       tabIndex={0}
-      aria-label={`${name}, last 24 hours: ${impacted ? `${impacted} hours impacted` : "no impact"}. Arrow keys read each hour.`}
+      aria-label={`${name}, last 24 hours: ${uptimeWords(hours)}. Arrow keys read each hour.`}
       onFocus={() => setActive((a) => a ?? hours.length - 1)}
       onBlur={() => setActive(null)}
       onMouseLeave={() => setActive(null)}
@@ -225,13 +231,13 @@ function Strip({ hours, name }: { hours: ServiceState[]; name: string }) {
           setActive(next)
         }
       }}
-      className="relative mt-1.5 flex gap-0.5 outline-none max-md:tap max-md:mt-5"
+      className="relative mt-0.5 flex h-3.5 items-end gap-0.5 outline-none max-md:tap max-md:mt-4"
     >
       {hours.map((h, i) => (
         <span
           key={i}
           onMouseEnter={() => setActive(i)}
-          className={cn("h-2.5 min-w-0 flex-1", CELL[h], active === i && "outline outline-1 outline-fg-2")}
+          className={cn("min-w-0 flex-[1_1_4px]", CELL[h], active === i && "outline outline-1 outline-fg-2")}
         />
       ))}
       {active !== null && (
@@ -274,7 +280,7 @@ function ServiceLine({ s, startOpen }: { s: ServiceOut; startOpen: boolean }) {
   const incidents = s.incidents ?? []
   return (
     <li ref={row} className="-mx-2 px-2 py-2 hover:bg-surface max-md:py-3">
-      <p className="flex items-center gap-2.5 text-[15px] leading-5">
+      <p className="@container flex items-center gap-2.5 text-[15px] leading-5">
         <StateDot state={s.state} />
         <button
           type="button"
@@ -290,7 +296,7 @@ function ServiceLine({ s, startOpen }: { s: ServiceOut; startOpen: boolean }) {
             {s.state === "major" ? STATE_WORD.major : STATE_WORD.degraded}
           </span>
         )}
-        <Summary hours={s.hours} now={now} state={s.state} />
+        <Summary hours={s.hours} state={s.state} />
       </p>
       <Strip hours={s.hours} name={s.name} />
       {open && (

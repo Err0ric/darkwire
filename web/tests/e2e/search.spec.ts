@@ -12,7 +12,9 @@ test("an address with nothing behind it answers 404", async ({ request }) => {
   for (const path of ["/cve/CVE-1999-99999", "/cve/nope", "/vendor/nope", "/item/999999999", "/nope"]) {
     const res = await request.get(path, { headers })
     expect(res.status(), path).toBe(404)
-    expect(tag(await res.text(), "robots"), path).toBe("noindex")
+    const html = await res.text()
+    expect(tag(html, "robots"), path).toBe("noindex")
+    expect(html, path).toContain("<title>Not found")
   }
 })
 

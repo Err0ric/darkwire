@@ -9,7 +9,7 @@ import { PageHeader } from "@/components/PageHeader"
 import { QLink } from "@/components/QLink"
 import { SiteFooter } from "@/components/SiteFooter"
 import { getFeed, getVendorArchive, getVendors, type ArchivedCve } from "@/lib/api"
-import { breadcrumbLd, pageMeta } from "@/lib/meta"
+import { NOT_FOUND, breadcrumbLd, pageMeta } from "@/lib/meta"
 import { kevDate } from "@/lib/todo"
 
 // Everything tagged to one vendor over the board's 14 days, newest first, with the same row as
@@ -29,7 +29,7 @@ const load = cache(async (slug: string) => {
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params
   const { vendor } = await load(slug).catch(() => ({ vendor: null }))
-  if (!vendor) return {}
+  if (!vendor) return NOT_FOUND
   return pageMeta({
     title: `${vendor.name} vulnerabilities and security news`,
     description: `The latest ${vendor.name} CVEs and security news in one list, with CVSS, EPSS, CISA KEV and patch status.`,

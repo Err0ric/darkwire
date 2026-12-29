@@ -68,6 +68,9 @@ export function cveDescription(item: ItemDetail): string {
   return clip(facts.length ? `${facts.join(", ")}. ${what}` : what, 160)
 }
 
+/** An address with nothing behind it. */
+export const NOT_FOUND = { title: "Not found", description: "Nothing at this address." }
+
 const abs = (path: string) => (path === "/" ? `${SITE_URL}/` : `${SITE_URL}${path}`)
 
 /** Home: the site's name for search results, and who runs it. */
@@ -93,17 +96,25 @@ export function breadcrumbLd(trail: { name: string; path: string }[]) {
   }
 }
 
+/** Published: when Darkwire put it up. The newest event is often the article's own time, a little
+ * before that, and a page is never updated before it is published. */
+export function pageDates(item: ItemDetail) {
+  const published = item.first_seen_at
+  return { published, modified: Date.parse(item.last_event_at) > Date.parse(published) ? item.last_event_at : published }
+}
+
 /** A CVE's page. A WebPage about the CVE that cites the outlets, never a NewsArticle: the reporting
  * is theirs. */
 export function cveLd(item: ItemDetail, id: string) {
+  const dates = pageDates(item)
   return {
     "@context": "https://schema.org",
     "@type": "WebPage",
     name: `${id}: ${item.headline}`,
     url: abs(`/cve/${id}`),
     description: cveDescription(item),
-    datePublished: item.first_seen_at,
-    dateModified: item.last_event_at,
+    datePublished: dates.published,
+    dateModified: dates.modified,
     isPartOf: { "@type": "WebSite", name: SITE_NAME, url: abs("/") },
     about: {
       "@type": "Thing",

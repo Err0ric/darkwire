@@ -3,7 +3,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { breadcrumbLd, clip, cveDescription, cveLd, ldJson, pageMeta, SITE_DESCRIPTION, SITE_TITLE, siteLd } from "../../lib/meta.ts"
+import { breadcrumbLd, clip, cveDescription, cveLd, ldJson, pageDates, pageMeta, SITE_DESCRIPTION, SITE_TITLE, siteLd } from "../../lib/meta.ts"
 
 const item = (over: object = {}) =>
   ({
@@ -73,4 +73,10 @@ test("a headline cannot close the structured data's script tag", () => {
   const out = ldJson(cveLd(item({ headline: evil }), "CVE-2026-10001"))
   assert.ok(!out.includes("<"))
   assert.equal(JSON.parse(out).name, `CVE-2026-10001: ${evil}`)
+})
+
+test("a page is never updated before it is published", () => {
+  const at = (first_seen_at: string, last_event_at: string) => pageDates(item({ first_seen_at, last_event_at }))
+  assert.deepEqual(at("2026-12-24T09:38:38Z", "2026-12-24T09:24:16Z"), { published: "2026-12-24T09:38:38Z", modified: "2026-12-24T09:38:38Z" })
+  assert.deepEqual(at("2026-12-24T09:38:38Z", "2026-12-26T00:00:00Z"), { published: "2026-12-24T09:38:38Z", modified: "2026-12-26T00:00:00Z" })
 })

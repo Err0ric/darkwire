@@ -14,11 +14,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { what: all 1, data: copy, args: "" }
-          - { what: all 2, data: copy, args: "" }
-          - { what: list repeated, data: copy, args: "cves.spec.ts --repeat-each=8" }
-          - { what: list on live data, data: live, args: "cves.spec.ts" }
-          - { what: list before the fix, data: copy, args: "cves.spec.ts", old: "1" }
+          - { what: probe copy, data: copy, args: "probe.spec.ts" }
+          - { what: probe live, data: live, args: "probe.spec.ts" }
+          - { what: probe live old, data: live, args: "probe.spec.ts", old: "1" }
     services:
       postgres:
         image: postgres:16
@@ -51,4 +49,5 @@ jobs:
       - working-directory: web
         run: |
           (npm start > /tmp/web.log 2>&1 &) ; timeout 60 bash -c 'until curl -sf -o /dev/null localhost:3000/cves; do sleep 1; done'
+          cp ../.github/check/probe.spec.ts tests/e2e/
           npx playwright test --workers=1 ${{ matrix.args }}

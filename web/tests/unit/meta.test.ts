@@ -38,6 +38,13 @@ test("a shared page carries its own title, description and address", () => {
   assert.equal(m.twitter?.description, "All of them.")
 })
 
+test("a main page's tab says darkwire, and its link preview says what the page is", () => {
+  const m = pageMeta({ title: "CVE list", description: "All of them.", path: "/cves", main: true })
+  assert.deepEqual(m.title, { absolute: "darkwire" })
+  assert.equal(m.openGraph?.title, "CVE list")
+  assert.equal(m.twitter?.title, "CVE list")
+})
+
 test("a story with a CVE points search engines at the CVE's page", () => {
   const m = pageMeta({ title: "t", description: "d", path: "/item/7", canonical: "/cve/CVE-2026-10001" })
   assert.equal(m.alternates?.canonical, "/cve/CVE-2026-10001")

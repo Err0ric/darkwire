@@ -26,12 +26,12 @@ const geistMono = Geist_Mono({
 // Link previews (Discord, Slack, X, iMessage, Teams). The images are static files made by
 // scripts/make-og.py (npm run og) writes og.<hash>.gif (the typing lockup) and og.<hash>.png (the
 // still, for X); lib/og-images.json has the current names, so each change is a new URL.
-// These are the defaults: every page sets its own title, description and preview (lib/meta.ts),
-// and the template adds " · darkwire" to its title.
+// These are the defaults: every page sets its own title, description and preview (lib/meta.ts).
+// A main page's tab says "darkwire"; on the others the template adds " · darkwire" to the title.
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   ...pageMeta({ title: SITE_TITLE, description: SITE_DESCRIPTION, path: "/" }),
-  title: { default: SITE_TITLE, template: `%s · ${SITE_NAME}` },
+  title: { default: SITE_NAME, template: `%s · ${SITE_NAME}` },
   alternates: {},
 }
 

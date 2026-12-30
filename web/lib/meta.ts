@@ -22,23 +22,23 @@ export function clip(text: string, max: number): string {
 }
 
 export interface PageMeta {
-  /** Without the site's name: the root layout's template adds " · darkwire". */
+  /** What link previews show. In the tab and in search results the root layout's template adds " · darkwire". */
   title: string
   description: string
   path: string
   /** The address search engines should use, when it is another page's. */
   canonical?: string
-  /** Use the title as it is (the home page). */
-  absolute?: boolean
+  /** A main page (home, the wire, a list): the tab says only "darkwire". */
+  main?: boolean
   /** A page about one dated thing (a CVE), not a board. */
   article?: { published: string; modified: string }
 }
 
 /** Next replaces openGraph and twitter whole rather than merging them, so each page sets both. */
-export function pageMeta({ title, description, path, canonical, absolute, article }: PageMeta): Metadata {
+export function pageMeta({ title, description, path, canonical, main, article }: PageMeta): Metadata {
   const shared = clip(title, 110)
   return {
-    title: absolute ? { absolute: title } : title,
+    title: main ? { absolute: SITE_NAME } : title,
     description,
     alternates: { canonical: canonical ?? path },
     openGraph: {

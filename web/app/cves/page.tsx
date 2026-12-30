@@ -12,6 +12,7 @@ export const metadata: Metadata = pageMeta({
   title: "CVE list with CVSS, EPSS, KEV and patch status",
   description: "Every CVE in the news right now in one sortable table, with CVSS, EPSS, CISA KEV, known exploitation and patch status.",
   path: "/cves",
+  main: true,
 })
 
 // The API serves at most 100 rows a request: read up to 500 in pages.

@@ -11,6 +11,7 @@ export const metadata: Metadata = pageMeta({
   title: "Live cybersecurity news feed",
   description: "The wire: security news and CVEs in one live feed, tagged by vendor, scored by CVSS and flagged when CISA lists them as exploited.",
   path: "/wire",
+  main: true,
 })
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? ""

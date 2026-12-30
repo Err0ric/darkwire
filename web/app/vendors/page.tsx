@@ -11,6 +11,7 @@ export const metadata: Metadata = pageMeta({
   title: "Security news and CVEs by vendor",
   description: "Pick the vendors in your stack, from Microsoft and Cisco to Fortinet and VMware, and see their security news and CVEs. No account needed.",
   path: "/vendors",
+  main: true,
 })
 
 // Every vendor we tag, alphabetical, with rows in the last 7 days. Each opens the wire filtered

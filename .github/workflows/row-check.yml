@@ -2,7 +2,7 @@
 name: row-check
 on:
   push:
-    branches: [test/cve-tab-title]
+    branches: [test/tab-title]
 permissions:
   contents: read
 jobs:

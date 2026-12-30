@@ -9,6 +9,7 @@ export const metadata: Metadata = pageMeta({
   title: "Cloud and SaaS status: outages right now",
   description: "Is it down? Live status of AWS, Azure, Microsoft 365, GitHub, Cloudflare and more, from each vendor's official source, with 24 hours of history.",
   path: "/services",
+  main: true,
 })
 
 // Every third-party service we watch, grouped, with the last 24 hours as a strip of hourly

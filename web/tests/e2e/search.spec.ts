@@ -33,6 +33,36 @@ test("every page has its own title, description and preview address", async ({ r
   }
 })
 
+test("the tab says only darkwire on the main pages, and a CVE's page keeps its own name", async ({ page, request }) => {
+  test.setTimeout(60_000)
+  const main = ["/", "/wire", "/cves", "/vendors", "/services"]
+  for (const path of main) {
+    const html = await (await request.get(path, { headers })).text()
+    expect(html.match(/<title>(.*?)<\/title>/)?.[1], path).toBe("darkwire")
+    expect(tag(html, "og:title")?.length, path).toBeGreaterThan(20)
+    expect(tag(html, "twitter:title"), path).toBe(tag(html, "og:title"))
+  }
+  // In the app too: moving between pages, onto a CVE's page and back.
+  await page.goto("/wire")
+  await expect(page).toHaveTitle("darkwire")
+  const nav = page.getByRole("navigation", { name: "Main" })
+  for (const [name, path] of [["Vendors", "/vendors"], ["Services", "/services"], ["CVEs", "/cves"]]) {
+    // Services' name also says when something is down.
+    await nav.getByRole("link", { name: new RegExp(`^${name}`) }).click()
+    await expect(page).toHaveURL(new RegExp(`${path}$`))
+    await expect(page).toHaveTitle("darkwire")
+  }
+  await expect(page.locator("table")).toHaveCount(1)
+  const cve = page.locator('tbody a[href^="/cve/"]:visible').first()
+  const id = (await cve.getAttribute("href"))!.split("/").pop()!
+  await cve.focus()
+  await page.keyboard.press("Enter")
+  await expect(page).toHaveTitle(new RegExp(`^${id}: .+ · darkwire$`))
+  await page.goBack()
+  await expect(page).toHaveURL(/\/cves$/)
+  await expect(page).toHaveTitle("darkwire")
+})
+
 test("a CVE from the sitemap opens, points at itself and carries structured data", async ({ request }) => {
   const xml = await (await request.get("/sitemap.xml")).text()
   const id = xml.match(/\/cve\/(CVE-\d{4}-\d+)</)?.[1]

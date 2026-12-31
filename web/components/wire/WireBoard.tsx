@@ -31,6 +31,7 @@ import { useIdle } from "@/lib/idle"
 import { CONDENSED_SLOT } from "@/components/nav"
 import { isPreviewRow, PREVIEW_DELAY_MS, PREVIEW_PARAM, previewRows } from "@/lib/preview"
 import { useLiveServices } from "@/lib/services-live"
+import { every } from "@/lib/poll"
 import { usePrefs } from "@/lib/prefs"
 import { isImportant } from "@/lib/kev"
 import { apply as applyDiff, changedSince, cursorOf, diff, LIVE_POLL_MS } from "@/lib/live"
@@ -115,6 +116,7 @@ export function WireBoard({ initial }: { initial: WireData }) {
 
   const filtersRef = useRef(filters)
   const itemsRef = useRef(items)
+  const totalRef = useRef(total)
   const stackRef = useRef(initial.stack)
   const request = useRef(0)
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -184,7 +186,8 @@ export function WireBoard({ initial }: { initial: WireData }) {
 
   useEffect(() => {
     itemsRef.current = items
-  }, [items])
+    totalRef.current = total
+  }, [items, total])
 
   const load = useCallback(async (f: Filters, limit = PAGE) => {
     const id = ++request.current
@@ -314,7 +317,7 @@ export function WireBoard({ initial }: { initial: WireData }) {
     else if (stack.length && (filtersRef.current.tab === "stack" || wantsStack)) apply({ ...filtersRef.current, tab: "stack" })
   }, [stack, apply])
 
-  // Put queued rows on top and give them their dots.
+  // Put queued rows in (lib/live.ts apply) and give them their dots.
   const flush = useCallback(() => {
     const queued = pendingRef.current
     if (!queued.length) return
@@ -326,7 +329,7 @@ export function WireBoard({ initial }: { initial: WireData }) {
   }, [addDots])
 
   // New and escalated rows (from a poll, or the preview): they count as unseen, re-type the
-  // wordmark, and go on top with a dot; scrolled down, they wait behind "N new ↑".
+  // wordmark, and go in with a dot; scrolled down, they wait behind "N new ↑".
   const takeFresh = useCallback(
     (fresh: FeedItem[], countAll = false) => {
       const mine = stackRef.current
@@ -353,14 +356,13 @@ export function WireBoard({ initial }: { initial: WireData }) {
       const mine = stackRef.current
       const current = [...itemsRef.current, ...pendingRef.current].filter((i) => !isPreviewRow(i))
       const since = cursorOf(current) ?? loadedAt.current
-      const changed = changedSince(lastPoll.current)
-      lastPoll.current = Date.now()
+      const asked = Date.now()
       const [feed, st, crit] = await Promise.allSettled([
         getFeed({
           ...feedQuery(f, mine),
           limit: PAGE,
           since,
-          changed_since: changed,
+          changed_since: changedSince(lastPoll.current),
         }),
         getStatus(),
         mine.length ? getFeed(stackCriticalQuery(mine)).then((p) => p.total) : Promise.resolve(null),
@@ -368,8 +370,10 @@ export function WireBoard({ initial }: { initial: WireData }) {
       if (crit.status === "fulfilled" && mine === stackRef.current) setStackCritical(crit.value)
       if (st.status === "fulfilled") setStatus(st.value)
       if (feed.status !== "fulfilled" || f !== filtersRef.current) return
+      // Only an answer moves the time on: what changed while the API was out of reach is asked for again.
+      lastPoll.current = asked
 
-      const d = diff(current, feed.value.items)
+      const d = diff(current, feed.value.items, current.length >= totalRef.current)
       if (d.updated.size) {
         setItems((prev) => prev.map((i) => d.updated.get(i.id) ?? i))
         pendingRef.current = pendingRef.current.map((i) => d.updated.get(i.id) ?? i)
@@ -377,8 +381,7 @@ export function WireBoard({ initial }: { initial: WireData }) {
       if (d.added) setTotal((t) => t + d.added)
       if (d.fresh.length) takeFresh(d.fresh)
     }
-    const timer = setInterval(poll, LIVE_POLL_MS)
-    return () => clearInterval(timer)
+    return every(LIVE_POLL_MS, poll)
   }, [takeFresh])
 
   // /wire?preview=unseen: 10s after load, two fake new rows (one Critical) take the same path,
@@ -464,8 +467,7 @@ export function WireBoard({ initial }: { initial: WireData }) {
       setElsewhere(next)
       addElseDots(fresh)
     }
-    const timer = setInterval(poll, LIVE_POLL_MS)
-    return () => clearInterval(timer)
+    return every(LIVE_POLL_MS, poll)
   }, [addElseDots])
 
   // The slower rail sections.
@@ -475,8 +477,7 @@ export function WireBoard({ initial }: { initial: WireData }) {
       if (act.status === "fulfilled") setVendors(act.value)
       if (kv.status === "fulfilled") setKev(kv.value)
     }
-    const timer = setInterval(poll, RAIL_POLL_MS)
-    return () => clearInterval(timer)
+    return every(RAIL_POLL_MS, poll)
   }, [])
 
   // The condensed bar's counts are 24h numbers, so their filter uses a 24h window; the strip's, 7 days.

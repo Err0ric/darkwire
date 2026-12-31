@@ -12,6 +12,7 @@ import { getActivity, getFeed, getStatus, type Activity as ActivityData, type Fe
 import { pad, useMinuteClock, utcHHMM, zoneName } from "@/lib/clock"
 import { isImportant } from "@/lib/kev"
 import { apply as applyDiff, changedSince, cursorOf, diff, LIVE_POLL_MS } from "@/lib/live"
+import { every } from "@/lib/poll"
 import { usePrefs } from "@/lib/prefs"
 import { syncState, type SyncState } from "@/lib/sync"
 import { useUnseen } from "@/lib/unseen"
@@ -61,8 +62,7 @@ export function HomeBoard({ initial }: { initial: HomeData }) {
           setStatusFailed(s.sync.last_ok === false)
         })
         .catch(() => setStatusFailed(true))
-    const timer = setInterval(load, STATUS_POLL_MS)
-    return () => clearInterval(timer)
+    return every(STATUS_POLL_MS, load)
   }, [])
 
   // Every 60s, hidden or not: rows with a newer event or any newer change (lib/live.ts), and the
@@ -74,20 +74,21 @@ export function HomeBoard({ initial }: { initial: HomeData }) {
         .then(setActivity)
         .catch(() => undefined)
       const known = latestRef.current
-      const changed = changedSince(lastPoll.current)
-      lastPoll.current = Date.now()
-      const page = await getFeed({ since: cursorOf(known) ?? loadedAt.current, changed_since: changed, limit: 50 }).catch(
-        () => null,
-      )
+      const asked = Date.now()
+      const page = await getFeed({
+        since: cursorOf(known) ?? loadedAt.current,
+        changed_since: changedSince(lastPoll.current),
+        limit: 50,
+      }).catch(() => null)
       if (!page) return
+      lastPoll.current = asked
       const d = diff(known, page.items)
       setLatest((prev) => applyDiff(prev, d).slice(0, 10))
       if (d.fresh.length) void addUnseen(d.fresh.length, d.fresh.some(isImportant))
       // NEW rows re-type the wordmark's ".tech" (nav and lockup).
       if (d.fresh.length) window.dispatchEvent(new Event(NEW_ROWS_EVENT))
     }
-    const live = setInterval(poll, LIVE_POLL_MS)
-    return () => clearInterval(live)
+    return every(LIVE_POLL_MS, poll)
   }, [addUnseen])
 
   return (

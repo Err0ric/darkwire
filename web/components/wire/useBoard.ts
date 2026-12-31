@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { getFeed, type FeedItem } from "@/lib/api"
 import { isHeld } from "@/lib/board"
 import { LIVE_POLL_MS } from "@/lib/live"
+import { every } from "@/lib/poll"
 import { isPreviewRow } from "@/lib/preview"
 import { useNow } from "@/lib/time"
 import { BOARD_QUERY, type BoardData } from "@/lib/wire"
@@ -31,10 +32,10 @@ export function useBoard(initial: BoardData, onCritical: (item: FeedItem) => voi
       setData({ at: Date.now(), latest: page.items })
       setChecks((n) => n + 1)
     }
-    const timer = setInterval(poll, LIVE_POLL_MS)
+    const stop = every(LIVE_POLL_MS, poll)
     return () => {
       gone = true
-      clearInterval(timer)
+      stop()
     }
   }, [])
 

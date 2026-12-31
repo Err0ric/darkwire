@@ -23,6 +23,7 @@ import asyncio
 import json
 import logging
 import re
+import time
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
@@ -484,10 +485,29 @@ async def _run(
 # articles and nothing else.
 
 
+# Article text read for a row whose summary call then failed, by item_sources.id, with when it was
+# read (None: the fetch failed). A pass that cannot reach the model (quota, a bad key) comes round
+# every 15 minutes: without this it read the same articles again each time, 482 times from one
+# outlet on 2026-12-30. In memory only, dropped once the row is summarized or after HOLD (a failed
+# fetch after HOLD_FAILED).
+_held: dict[int, tuple[float, str | None]] = {}
+HOLD = 24 * 3600
+HOLD_FAILED = 2 * 3600
+
+
+def _release(items: list[Item]) -> None:
+    for item in items:
+        for s in item.sources:
+            _held.pop(s.id, None)
+
+
 async def _fetch_articles(items: list[Item]) -> dict[int, dict[int, str]]:
     """For summarization only: article text by item id then source id, for the first
     FETCH_PER_ITEM of a row's articles by by_priority() whose feed text is short. Held in memory
-    for this pass, never stored (fetcher.py)."""
+    until the row is summarized (_held), never stored (fetcher.py)."""
+    now = time.monotonic()
+    for key in [k for k, (at, text) in _held.items() if now - at > (HOLD if text else HOLD_FAILED)]:
+        del _held[key]
     out: dict[int, dict[int, str]] = {}
     async with fetcher.client() as client:
 
@@ -495,7 +515,11 @@ async def _fetch_articles(items: list[Item]) -> dict[int, dict[int, str]]:
             got: dict[int, str] = {}
             chosen = by_priority(item)[:FETCH_PER_ITEM]
             for src in [x for x in chosen if len(x.body or x.excerpt or "") < FETCH_BELOW_CHARS]:
-                text = await fetcher.article_text(client, src.url)
+                if src.id in _held:
+                    text = _held[src.id][1]
+                else:
+                    text = await fetcher.article_text(client, src.url)
+                    _held[src.id] = (time.monotonic(), text)
                 if text:
                     got[src.id] = text
             out[item.id] = got
@@ -646,6 +670,7 @@ async def summarize_pending(session: AsyncSession) -> int | None:
         lambda client, item: client.messages.create(**request(material[item.id])),
         "summaries",
     )
+    _release([item for item, raw in zip(todo, results, strict=True) if raw is not None])
     written = 0
     reasons: dict[str, int] = {}
     for item, raw in zip(todo, results, strict=True):

@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import { connection } from "next/server"
 
 import { PageHeader } from "@/components/PageHeader"
+import { RetryLoad } from "@/components/RetryLoad"
 import { SiteFooter } from "@/components/SiteFooter"
 import { VendorList } from "@/components/VendorList"
 import { getVendors } from "@/lib/api"
@@ -32,6 +33,7 @@ export default async function Vendors() {
         )}
       </PageHeader>
 
+      {!vendors && <RetryLoad />}
       {vendors && <VendorList vendors={vendors} />}
       <SiteFooter className="mt-16" />
     </main>

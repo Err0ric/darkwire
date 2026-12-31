@@ -4,7 +4,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 
 import type { FeedItem, KevRow } from "../../lib/api.ts"
-import { kevByVendor, rowSize, span, spikeNamer, todayCounts, TRACE, traceOf } from "../../lib/board.ts"
+import { ALERT_WITHIN_HOURS, isNews, kevByVendor, rowSize, span, spikeNamer, todayCounts, TRACE, traceOf } from "../../lib/board.ts"
 
 const NOW = Date.parse("2026-12-24T05:24:00Z") // 9:24 PM on Dec 23 in Los Angeles
 const HOUR = 3_600_000
@@ -30,6 +30,12 @@ test("one large size for what matters, and an old CVE is always plain", () => {
     row(1, { severity: "medium" }), row(1, { severity: null, category: "breach" }), row(1, { stale: true }),
   ].map(rowSize)
   assert.deepEqual(sizes, ["large", "large", "large", "large", "plain", "plain", "plain"])
+})
+
+test("a critical story still raises the red strip hours after its own time, not days", () => {
+  const dated = (h: number) => isNews(new Date(NOW - h * HOUR).toISOString(), NOW)
+  // CISA's alert of Dec 30 was dated 12:00 UTC and read at 19:41.
+  assert.deepEqual([dated(0), dated(7.7), dated(ALERT_WITHIN_HOURS - 0.1), dated(ALERT_WITHIN_HOURS + 0.1)], [true, true, true, false])
 })
 
 test("today's counts use the viewer's own day and leave old CVEs out of the criticals", () => {

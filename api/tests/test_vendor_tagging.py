@@ -37,6 +37,25 @@ class Platforms(unittest.TestCase):
     def test_signal_the_word_is_not_signal_the_app(self):
         self.assertIsNone(vendor("Ransomware attacks send a strong signal to hospitals"))
 
+    def test_platforms_of_two_makers_name_neither(self):
+        # 2026-12-29: the Claude Code row was tagged Google from this title.
+        self.assertIsNone(vendor("Anthropic Removes Hidden Claude Desktop Fingerprinting Module, Disables Similar Android and iOS Code"))
+        self.assertIsNone(vendor("Scammers deploy new Android and iOS malware to target victims\u2019 crypto savings"))
+        # A product in the title still decides.
+        self.assertEqual(vendor("New macOS RPG Stealer Poses as Chrome Update on Windows"), "google")
+
+
+class Finders(unittest.TestCase):
+    def test_the_one_who_found_it_is_not_whose_it_is(self):
+        self.assertIsNone(vendor("Google Uncovers Linux Backdoor Hidden in Anacron Package Shipped with Ubuntu and Debian"))
+        self.assertEqual(vendor("Google Finds New Way to Trigger Critical Linux Kernel Flaw Without Multipath TCP"), "linux")
+        self.assertEqual(vendor("Microsoft Links Ivanti Credential Abuse to Suspected AI-Assisted Storm-3429 Campaign"), "ivanti")
+
+    def test_its_own_product_and_other_verbs_still_count(self):
+        self.assertEqual(vendor("Google finds zero-day in Chrome"), "google")
+        self.assertEqual(vendor("Google found liable in privacy case"), "google")
+        self.assertEqual(vendor("Microsoft Warns of Unpatched SMB Flaw That Defeats Signing"), "microsoft")
+        self.assertEqual(vendor("Cisco patches critical flaw"), "cisco")
 
 
 class Arista(unittest.TestCase):

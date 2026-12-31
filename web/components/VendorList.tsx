@@ -7,12 +7,16 @@ import { cn } from "cn"
 
 import { Tooltip } from "@/components/Tooltip"
 import { VendorGlyph } from "@/components/VendorGlyph"
-import type { VendorOut } from "@/lib/api"
+import { getVendors, type VendorOut } from "@/lib/api"
+import { useLive } from "@/lib/poll"
 import { usePrefs } from "@/lib/prefs"
 
+const getVendorList = () => getVendors("name")
+
 /** Vendors by rows this week (most active first), each linking to its page (/vendor/[slug]) and
- * addable to your stack. */
-export function VendorList({ vendors }: { vendors: VendorOut[] }) {
+ * addable to your stack. The counts are read again every few minutes. */
+export function VendorList({ vendors: initial }: { vendors: VendorOut[] }) {
+  const vendors = useLive(initial, getVendorList)
   const { stack, toggleVendor, query } = usePrefs()
   const names = vendors.filter((v) => stack.includes(v.slug)).map((v) => v.name)
   // Most active first, then alphabetical; the quiet ones (0 this week) last, under a rule.

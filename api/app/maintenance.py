@@ -11,12 +11,12 @@ import logging
 import re
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from app import article_cves, facts_backfill, fetcher, ics, jobstate, summaries, versions
 from app.config import get_settings
-from app.models import Category, Item, ItemCve, ItemSource, PatchStatus, Stream
+from app.models import Category, Item, ItemCve, ItemSource, PatchStatus, Stream, Vendor
 
 log = logging.getLogger(__name__)
 
@@ -354,6 +354,23 @@ async def apply_category_overrides(session) -> None:
     await session.commit()
 
 
+async def apply_vendor_overrides(session) -> None:
+    """tagging.VENDOR_OVERRIDES written to their rows, each change logged; a row that no longer
+    carries the wrong tag is left alone. Runs once per version of the table."""
+    from app.tagging import VENDOR_OVERRIDES
+
+    ids = dict((await session.execute(select(Vendor.slug, Vendor.id))).all())
+    for item_id, (wrong, right) in sorted(VENDOR_OVERRIDES.items()):
+        item = await session.get(Item, item_id)
+        if item is None or item.vendor_id != (ids[wrong] if wrong else None):
+            log.info("maintenance: vendor override: item %d %s", item_id, "gone" if item is None else "left alone, tag already changed")
+            continue
+        log.info("maintenance: vendor override: item %d %s -> %s | %s", item_id, wrong, right, item.headline[:100])
+        item.vendor_id = ids[right] if right else None
+        item.changed_at = func.now()  # open pages take it on their next poll
+    await session.commit()
+
+
 async def recategorize_breach(session) -> None:
     """Rows of the last 14 days tagged Breach, re-derived under the incident rule
     (tagging.guess_category); each change logged. Other categories are left alone."""
@@ -447,21 +464,31 @@ STEPS = [
 ]
 
 
+def _table_step(name: str, table: dict, step) -> list:
+    """A table of manual overrides as a step named for the table's contents: it runs again whenever
+    the table changes."""
+    if not table:
+        return []
+    digest = hashlib.sha256(json.dumps(sorted(table.items())).encode()).hexdigest()[:12]
+    return [(f"{name}_{digest}", step)]
+
+
 def _override_step() -> list:
-    """The manual category overrides as a step named for the table's contents: it runs again
-    whenever the table changes."""
     from app.tagging import CATEGORY_OVERRIDES
 
-    if not CATEGORY_OVERRIDES:
-        return []
-    digest = hashlib.sha256(json.dumps(sorted(CATEGORY_OVERRIDES.items())).encode()).hexdigest()[:12]
-    return [(f"category_overrides_{digest}", apply_category_overrides)]
+    return _table_step("category_overrides", CATEGORY_OVERRIDES, apply_category_overrides)
+
+
+def _vendor_step() -> list:
+    from app.tagging import VENDOR_OVERRIDES
+
+    return _table_step("vendor_overrides", VENDOR_OVERRIDES, apply_vendor_overrides)
 
 
 async def run_once() -> None:
     from app.db import SessionLocal
 
-    for name, step in [*STEPS, *_override_step()]:
+    for name, step in [*STEPS, *_override_step(), *_vendor_step()]:
         key = f"{STATE}_{name}"
         try:
             async with SessionLocal() as session:

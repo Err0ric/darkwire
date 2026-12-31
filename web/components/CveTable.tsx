@@ -8,8 +8,9 @@ import { cn } from "cn"
 import { BAR_FILL, Expanded, PATCH, type Detail } from "@/components/FeedRow"
 import { PAGE_COUNTS } from "@/components/PageHeader"
 import { Input } from "@/components/ui/input"
-import { getItem, type CveRow } from "@/lib/api"
+import { getAllCves, getItem, type CveRow } from "@/lib/api"
 import { exploitRank, type CveFilters, type Fix, type Sev } from "@/lib/cve-filters"
+import { useLive } from "@/lib/poll"
 import { useNow } from "@/lib/time"
 import { shouldToggle } from "@/lib/toggle"
 
@@ -110,11 +111,17 @@ const PHONE_SORTS: [Key, string][] = [
 // Cells: the first and last get the gutter, so an expanded band runs 16px / 24px past the text.
 const CELL = "pr-5 align-middle first:pl-4 last:pr-4 md:first:pl-6 md:last:pr-6"
 
-export function CveTable({ rows, initial }: { rows: CveRow[]; initial: CveFilters }) {
+export function CveTable({ rows: loaded, initial }: { rows: CveRow[]; initial: CveFilters }) {
   const [filters, setFilters] = useState(initial)
   const [sort, setSort] = useState<{ key: Key; order: "asc" | "desc" } | null>(null)
   const [open, setOpen] = useState<string | null>(null)
   const [details, setDetails] = useState<Record<number, Detail>>({})
+  // Read again every few minutes. What a closed row had loaded goes with it, so a row opened later
+  // shows today's; the open one is left alone.
+  const rows = useLive(loaded, getAllCves, (next) => {
+    const reading = next.find((r) => r.id === open)?.item_id
+    setDetails((m) => (reading != null && m[reading] ? { [reading]: m[reading] } : {}))
+  })
 
   const shown = useMemo(() => {
     const kept = rows.filter((r) => matches(r, filters))

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { getFeed, type FeedItem } from "@/lib/api"
-import { isHeld } from "@/lib/board"
+import { isHeld, isNews } from "@/lib/board"
 import { LIVE_POLL_MS } from "@/lib/live"
 import { every } from "@/lib/poll"
 import { isPreviewRow } from "@/lib/preview"
@@ -41,13 +41,13 @@ export function useBoard(initial: BoardData, onCritical: (item: FeedItem) => voi
 
   const latest = useMemo(() => [...preview, ...data.latest], [preview, data.latest])
 
-  // Critical, KEV and exploited rows that were not there before and have just happened.
+  // Critical, KEV and exploited rows that were not there before, unless their story is old by now.
   const known = useRef<Set<number> | null>(null)
   useEffect(() => {
     const held = latest.filter(isHeld)
     const before = known.current
     known.current = new Set([...(before ?? []), ...held.map((i) => i.id)])
-    const fresh = before && held.find((i) => !before.has(i.id) && Date.now() - Date.parse(i.last_event_at) < NEWS_MS)
+    const fresh = before && held.find((i) => !before.has(i.id) && isNews(i.last_event_at, Date.now()))
     if (!fresh) return
     const timer = setTimeout(() => onCritical(fresh), 0)
     return () => clearTimeout(timer)
@@ -58,5 +58,3 @@ export function useBoard(initial: BoardData, onCritical: (item: FeedItem) => voi
 
   return { latest, now, local: minute !== null, checkedAt: data.at, checks, failed, show }
 }
-
-const NEWS_MS = 30 * 60_000

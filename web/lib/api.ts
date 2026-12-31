@@ -289,6 +289,21 @@ export interface CvesQuery {
 export const getCves = (query: CvesQuery = {}, init?: RequestInit) =>
   get<CveRow[]>("/cves", { ...query }, init)
 
+// The API serves at most 100 rows a request: read up to 500 in pages.
+const CVE_PAGE = 100
+const MAX_CVES = 500
+
+/** Every CVE on the board. */
+export async function getAllCves(): Promise<CveRow[]> {
+  const rows: CveRow[] = []
+  for (let offset = 0; offset < MAX_CVES; offset += CVE_PAGE) {
+    const page = await getCves({ sort: "published", order: "desc", limit: CVE_PAGE, offset })
+    rows.push(...page)
+    if (page.length < CVE_PAGE) break
+  }
+  return rows
+}
+
 /** The CVE's page. Throws ApiError 404 when there is none. */
 export async function getCvePage(id: string, init?: RequestInit): Promise<CvePage> {
   try {

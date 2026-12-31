@@ -219,5 +219,66 @@ class TheCase(unittest.TestCase):
         self.assertTrue(all(len(g.arts) == 1 for g in groups if not g.alert_led))  # the rest stand alone
 
 
+class SameNews(unittest.TestCase):
+    """Rows of the live board, 2026-12-17 to 12-30: the same news in other words, and near misses."""
+
+    GOOGLE, GITHUB, CITRIX_, REDHAT, CISCO = 11, 12, 13, 14, 15
+    MATCHER = VendorMatcher([
+        SimpleNamespace(id=GOOGLE, name="Google", aliases=["Google", "Chrome", "Android"]),
+        SimpleNamespace(id=GITHUB, name="GitHub", aliases=["GitHub"]),
+        SimpleNamespace(id=CITRIX_, name="Citrix", aliases=["Citrix", "NetScaler"]),
+        SimpleNamespace(id=REDHAT, name="Red Hat", aliases=["Red Hat"]),
+        SimpleNamespace(id=CISCO, name="Cisco", aliases=["Cisco"]),
+    ])
+
+    def match(self, a: str, b: str, vendor: int | None, no_cves: bool = True) -> bool:
+        one, other = (dedupe.titles_match(x, y, vendor, vendor, self.MATCHER, no_cves) for x, y in ((a, b), (b, a)))
+        self.assertEqual(one, other, "the order of two titles never matters")
+        return one
+
+    GEMINI = [
+        "Google confirms hackers stole Gemini 4 AI model code in breach",
+        "Google Confirms Hackers Stole Gemini 4 AI Model Code in Christmas Cyberattack",
+        "Google Working to Identify Hacker Who Stole Gemini AI Code",
+    ]
+
+    def test_the_same_news_joins(self):
+        self.assertTrue(self.match(self.GEMINI[0], self.GEMINI[1], self.GOOGLE, no_cves=False))  # alike enough either way round
+        for a, b, v in (
+            (self.GEMINI[0], self.GEMINI[2], self.GOOGLE),
+            ("GitHub 'fixes' in OpenAI Codex, Claude Code bug reports push malware", "Fake fixes in OpenAI Codex, Claude Code GitHub issues push malware", self.GITHUB),
+            ("Google Agrees to Record $1 Billion FTC Settlement Over Gemini's Child Privacy Violations", "FTC seeks $1 billion Google settlement over children\u2019s Gemini privacy", self.GOOGLE),
+            ("Germany commandeers Android malware to warn victims of device infections", "Germany sends Android device alerts to Keenadu malware victims", self.GOOGLE),
+        ):
+            self.assertTrue(self.match(a, b, v), (a, b))
+
+    def test_the_gemini_rows_become_one(self):
+        rows = [news(str(n), t, at(29, 15 + n), vendor=self.GOOGLE) for n, t in enumerate(self.GEMINI)]
+        self.assertEqual(len(plan(rows, self.MATCHER)), 1)
+
+    def test_near_misses_stay_apart(self):
+        for a, b, v in (
+            ("Researcher Chains RCS Attachment Flaw to Zero-Click Code Execution in Google Messages", "Zero-Click RCE Chain Opens Devices to Takeover via Google Messages", self.GOOGLE),
+            ("Google Bans Use of Gemini to Crack Encryption Following OpenAI and Anthropic", self.GEMINI[0], self.GOOGLE),
+            ("Google agrees to $1 billion fine for requiring AI search for children", "FTC seeks $1 billion Google settlement over children\u2019s Gemini privacy", self.GOOGLE),
+            # One product, two flaws: only its name is shared.
+            ("Cisco patches a login bypass in Catalyst SD-WAN Manager", "Cisco warns about file uploads in Catalyst SD-WAN Manager", self.CISCO),
+            # No vendor: two breaches told in the same form.
+            ("Oscar Health Data Breaches Impact 8.1 Million People", "ezTaxReturn Data Breach Impacts 2.6 Million People", None),
+        ):
+            self.assertFalse(self.match(a, b, v), (a, b))
+
+    def test_a_cve_on_either_side_leaves_it_to_the_cve(self):
+        self.assertFalse(self.match(self.GEMINI[0], self.GEMINI[2], self.GOOGLE, no_cves=False))
+        a = news("a", self.GEMINI[0], at(29), ["CVE-2026-1"], self.GOOGLE)
+        b = news("b", self.GEMINI[2], at(29, 14), [], self.GOOGLE)
+        self.assertEqual(len(plan([a, b], self.MATCHER)), 2)
+
+    def test_letters_of_any_script_count(self):
+        lg = "LG \uc870\uc0ac\ub85c \uc778\ud574 \ud55c\uad6d\uc758 \uc0b0\uc5c5 \uc0ac\uc774\ubc84 \ubc29\uc5b4"
+        self.assertTrue(self.match(lg, lg, None))
+        self.assertFalse(self.match(lg, "LG \uc2e0\uc81c\ud488 \ubc1c\ud45c \ud589\uc0ac \uac1c\ucd5c", self.GOOGLE))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -335,15 +335,34 @@ BODY_MIN_MENTIONS = 2
 # maker the row's vendor when another vendor or product is in the title too (the Signal row,
 # 2026-09-30); alone, it still does ("iOS 26.1 fixes ...").
 PLATFORM_ALIASES = frozenset({"ios", "ipados", "macos", "watchos", "visionos", "android", "windows"})
+# A vendor that opens the title as the one who found something is not whose product it is
+# ("Google Uncovers Linux Backdoor Hidden in Anacron", 2026-12-25). Only verbs that say so: "found"
+# is left out ("Google found liable").
+FINDER = re.compile(r"(?:\s+\w+)?\s+(?:uncovers?|finds|discovers?|spots|links|ties|attributes)\b", re.IGNORECASE)
 # Vendor names that are also ordinary words match only as written ("Signal", not "a signal").
 CASE_SENSITIVE_ALIASES = frozenset({"Signal"})
+
+
+# Manual vendor corrections, by row id, for rows tagged before a rule changed: {row id: (the wrong
+# tag, the right one or None)}. Written once by app/maintenance.py, only where the row still carries
+# the wrong tag. To undo one, swap its two values.
+VENDOR_OVERRIDES: dict[int, tuple[str | None, str | None]] = {
+    4680: ("google", None),  # Claude Code: only "its Android and iOS apps" said Google
+    4579: ("google", None),  # Anacron: Google found the backdoor
+    4406: ("google", None),  # Android and iOS malware
+    4257: ("google", None),  # Android and iOS malware
+    4382: ("google", "linux"),  # a Linux kernel flaw Google looked into
+    4442: ("microsoft", "ivanti"),  # stolen Ivanti credentials, reported by Microsoft
+}
 
 
 class VendorMatcher:
     """Aliases on word boundaries, case-insensitive (CASE_SENSITIVE_ALIASES as written).
 
     A title match wins: a vendor or product before a platform (PLATFORM_ALIASES), then the
-    earliest match, then the longer alias on a tie (so "IOS XE" beats "iOS").
+    earliest match, then the longer alias on a tie (so "IOS XE" beats "iOS"). Not counted: a vendor
+    that opens the title as the finder (FINDER). Platforms of two makers and nothing else ("Android
+    and iOS malware") name neither.
     With no title match, the first paragraph must mention a vendor at least twice;
     most mentions wins, then earliest.
     """
@@ -368,17 +387,26 @@ class VendorMatcher:
         """Which of the vendor's product aliases the title mentions."""
         return {name for name, p in self._products.get(vendor_id or -1, []) if p.search(title)}
 
+    def named(self, vendor_id: int | None, title: str) -> list[str]:
+        """The vendor's names and products as the title writes them."""
+        return [m.group(0) for p in self._patterns if p.vendor_id == vendor_id for m in p.pattern.finditer(title)]
+
     def match(self, title: str, excerpt: str) -> int | None:
         best: tuple[int, int] | None = None
         best_id = None
         title_best: tuple[bool, int, int] | None = None
+        makers: set[int] = set()  # of the platforms the title names
         for p in self._patterns:
             for m in p.pattern.finditer(title):
+                if m.start() == 0 and FINDER.match(title, m.end()):
+                    continue
+                if m.group(0).lower() in PLATFORM_ALIASES:
+                    makers.add(p.vendor_id)
                 key = (m.group(0).lower() in PLATFORM_ALIASES, m.start(), -len(m.group(0)))
                 if title_best is None or key < title_best:
                     title_best, best_id = key, p.vendor_id
-        if best_id is not None:
-            return best_id
+        if title_best is not None:
+            return None if title_best[0] and len(makers) > 1 else best_id
 
         for p in self._patterns:
             hits = list(p.pattern.finditer(excerpt))

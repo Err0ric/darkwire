@@ -3,7 +3,7 @@ of bad clusters (app/split_clusters.py).
 
 CLAUDE.md: cluster by CVE ID first. Title merges need publish times within 72h: with the same
 vendor, normalized-title similarity > 0.85, or a shared product alias and "zero-day" in both
-titles; with no vendor on one side, the same tests on the titles with boilerplate removed
+titles, or, when neither side has a CVE, the same news in other words (same_news); with no vendor on one side, the same tests on the titles with boilerplate removed
 (CISA, adds, known, exploited, vulnerability, catalog, KEV, warns, patches, flaw, zero-day,
 critical, actively, attacks and stopwords): similarity > 0.85 on at least 3 remaining words, or
 3 shared distinctive words with a proper noun among them.
@@ -69,7 +69,7 @@ async def held_rows(session: AsyncSession) -> frozenset[int]:
     return frozenset() if await jobstate.get(session, HOLD_STATE) else REMERGE_HOLD
 TITLE_WINDOW = timedelta(hours=72)  # title merges: publish times at most this far apart
 SIMILARITY = 0.85
-_NON_WORD = re.compile(r"[^a-z0-9]+")
+_NON_WORD = re.compile(r"[\W_]+")  # letters of any script stay: a Korean title is not "lg" alone
 
 KEV_ALERT = re.compile(
     r"^\s*CISA Adds (?:\w+) Known Exploited Vulnerabilit(?:y|ies) to (?:the |Its )?(?:KEV )?Catalog\b",
@@ -116,8 +116,14 @@ def normalize(title: str) -> str:
     return _NON_WORD.sub(" ", title.lower()).strip()
 
 
+def _ratio(a: str, b: str) -> float:
+    """SequenceMatcher's ratio, the same whichever comes first. One way round alone, two Gemini 4
+    headlines (2026-12-29) scored 0.86 or 0.83 on their order, across the 0.85 line."""
+    return max(SequenceMatcher(None, a, b).ratio(), SequenceMatcher(None, b, a).ratio())
+
+
 def similarity(a: str, b: str) -> float:
-    return SequenceMatcher(None, normalize(a), normalize(b)).ratio()
+    return _ratio(normalize(a), normalize(b))
 
 
 # ---------------------------------------------------------------- distinctive words
@@ -243,10 +249,28 @@ def stripped_similar(a: str, b: str) -> bool:
     wa, wb = stripped(a), stripped(b)
     if min(len(wa), len(wb)) < 3:
         return False
-    return SequenceMatcher(None, " ".join(wa), " ".join(wb)).ratio() > SIMILARITY
+    return _ratio(" ".join(wa), " ".join(wb)) > SIMILARITY
 
 
-def titles_match(a: str, b: str, vendor_a: int | None, vendor_b: int | None, matcher: VendorMatcher) -> bool:
+def same_news(a: str, b: str, vendor_id: int, matcher: VendorMatcher) -> bool:
+    """Two headlines about one vendor tell the same news in other words: at least 3 distinctive
+    words in common beyond the vendor's own names and products, one of them a proper noun and one
+    an ordinary word. The ordinary word keeps two flaws of one product apart, whose titles share
+    only its name ("Catalyst SD-WAN Manager"). For stories with no CVE only: the CVE decides those."""
+    da, db = distinctive(a), distinctive(b)
+    own = {_stem(w) for t in (a, b) for name in matcher.named(vendor_id, t) for w in _tokens(name)}
+    shared = (da.keys() & db.keys()) - own
+    return (
+        len(shared) >= 3
+        and any(_proper(s, a, b, da, db) for s in shared)
+        and any(w.islower() for s in shared for w in da[s] + db[s])
+    )
+
+
+def titles_match(
+    a: str, b: str, vendor_a: int | None, vendor_b: int | None, matcher: VendorMatcher, no_cves: bool = False,
+) -> bool:
+    """`no_cves`: neither side has a CVE, so same_news may join them too."""
     if vendor_a is not None and vendor_b is not None and vendor_a != vendor_b:
         return False
     if vendor_a is not None and vendor_a == vendor_b:
@@ -254,7 +278,7 @@ def titles_match(a: str, b: str, vendor_a: int | None, vendor_b: int | None, mat
             return True
         if ZERO_DAY.search(a) and ZERO_DAY.search(b) and matcher.products(vendor_a, a) & matcher.products(vendor_a, b):
             return True
-        return False
+        return no_cves and same_news(a, b, vendor_a, matcher)
     # At least one side has no vendor: the boilerplate-free titles.
     return stripped_similar(a, b) or shared_story(a, b)
 
@@ -262,18 +286,20 @@ def titles_match(a: str, b: str, vendor_a: int | None, vendor_b: int | None, mat
 def title_merge_ok(
     title: str, published: datetime | None, vendor_id: int | None,
     other_title: str, other_published: datetime | None, other_vendor_id: int | None,
-    matcher: VendorMatcher,
+    matcher: VendorMatcher, no_cves: bool = False,
 ) -> bool:
     """A title merge: publish times within 72h and the titles match (titles_match)."""
     if published is None or other_published is None or abs(published - other_published) > TITLE_WINDOW:
         return False
-    return titles_match(title, other_title, vendor_id, other_vendor_id, matcher)
+    return titles_match(title, other_title, vendor_id, other_vendor_id, matcher, no_cves)
 
 
 async def find_title_cluster(
-    session: AsyncSession, title: str, vendor_id: int | None, published: datetime, matcher: VendorMatcher
+    session: AsyncSession, title: str, vendor_id: int | None, published: datetime, matcher: VendorMatcher,
+    no_cves: bool = False,
 ) -> Item | None:
-    """A row with a source published within 72h whose title matches this one (title_merge_ok).
+    """A row with a source published within 72h whose title matches this one (title_merge_ok;
+    `no_cves`: the article has none).
     Rows started by a KEV alert are never joined by title, nor are the alerts inside a row."""
     compatible = [] if vendor_id is None else [or_(Item.vendor_id == vendor_id, Item.vendor_id.is_(None))]
     near = select(ItemSource.item_id).where(
@@ -291,7 +317,7 @@ async def find_title_cluster(
         if alert_led(item):
             continue
         if any(
-            title_merge_ok(title, published, vendor_id, s.title, s.published_at, item.vendor_id, matcher)
+            title_merge_ok(title, published, vendor_id, s.title, s.published_at, item.vendor_id, matcher, no_cves and item.cve_id is None)
             for s in item.sources
             if not is_kev_alert(s.title, s.url)
         ):
@@ -394,7 +420,7 @@ def plan(arts: list[Art], matcher: VendorMatcher, cve_window: timedelta = timede
         if target is None:
             for g in sorted(groups, key=lambda g: g.time, reverse=True):
                 if not g.alert_led and any(
-                    title_merge_ok(a.title, a.published, a.vendor_id, b.title, b.published, g.vendor_id, matcher)
+                    title_merge_ok(a.title, a.published, a.vendor_id, b.title, b.published, g.vendor_id, matcher, not a.cves and not g.cves)
                     for b in g.arts
                     if not b.alert
                 ):
@@ -478,7 +504,7 @@ async def merge_existing(session: AsyncSession, matcher: VendorMatcher) -> int:
             if abs(pub - o["last_event_at"]) > TITLE_WINDOW:
                 return False
             return any(
-                titles_match(a, b, n["vendor_id"], o["vendor_id"], matcher)
+                titles_match(a, b, n["vendor_id"], o["vendor_id"], matcher, not cves.get(n["id"]) and not cves.get(o["id"]))
                 for a in titles.get(n["id"], ())
                 for b in titles.get(o["id"], ())
             )

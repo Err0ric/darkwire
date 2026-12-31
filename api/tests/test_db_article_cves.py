@@ -649,6 +649,104 @@ class LivePath(unittest.IsolatedAsyncioTestCase):
         with mock.patch.dict(tagging.CATEGORY_OVERRIDES, clear=True):
             self.assertEqual(maintenance._override_step(), [])
 
+    async def test_vendor_overrides_change_only_the_wrong_tag(self):
+        from unittest import mock
+
+        from app import maintenance, tagging
+        from app.models import Vendor
+
+        now = datetime.now(UTC)
+        async with self.Session() as s:
+            src = Source(name="The Hacker News", feed_url="https://test.invalid/thn2", stream=Stream.main)
+            google, linux = (Vendor(slug=v, name=v.title(), aliases=[v]) for v in ("google", "linux"))
+            s.add_all([src, google, linux])
+            await s.flush()
+            wrong, cleared, fixed_since = [await self._row(s, src, f"Row {n}", now) for n in range(3)]
+            wrong.vendor_id = cleared.vendor_id = google.id
+            fixed_since.vendor_id = linux.id
+            await s.commit()
+            table = {wrong.id: ("google", "linux"), cleared.id: ("google", None), fixed_since.id: ("google", None), 999: ("google", None)}
+            with mock.patch.dict(tagging.VENDOR_OVERRIDES, table, clear=True):
+                (name, step), = maintenance._vendor_step()
+                self.assertTrue(name.startswith("vendor_overrides_"))
+                await step(s)
+        async with self.Session() as s:
+            self.assertEqual([(await s.get(Item, r.id)).vendor_id for r in (wrong, cleared, fixed_since)], [linux.id, None, linux.id])
+
+    async def test_an_article_joins_the_row_that_tells_its_news(self):
+        # The Gemini 4 rows of 2026-12-29, one vendor, no CVE; and a row that holds one.
+        from app import dedupe
+        from app.models import Vendor
+        from app.tagging import VendorMatcher
+
+        now = datetime.now(UTC)
+        async with self.Session() as s:
+            src = Source(name="BleepingComputer", feed_url="https://test.invalid/bc10", stream=Stream.main)
+            google = Vendor(slug="google", name="Google", aliases=["Google"])
+            s.add_all([src, google])
+            await s.flush()
+            row = await self._row(s, src, "Google confirms hackers stole Gemini 4 AI model code in breach", now - timedelta(hours=3))
+            row.vendor_id = google.id
+            await s.commit()
+            matcher = VendorMatcher([google])
+            title = "Google Working to Identify Hacker Who Stole Gemini AI Code"
+            found = await dedupe.find_title_cluster(s, title, google.id, now, matcher, no_cves=True)
+            self.assertEqual(found and found.id, row.id)
+            self.assertIsNone(await dedupe.find_title_cluster(s, title, google.id, now, matcher))  # the article has a CVE
+            await s.merge(Cve(id="CVE-2026-4"))
+            row.cve_id = "CVE-2026-4"
+            await s.commit()
+            self.assertIsNone(await dedupe.find_title_cluster(s, title, google.id, now, matcher, no_cves=True))
+
+    async def test_a_model_out_of_reach_reads_each_article_once(self):
+        # 2026-12-30: with no credit, every 15-minute pass fetched the same articles again.
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from app import summaries
+
+        now = datetime.now(UTC)
+        async with self.Session() as s:
+            src = Source(name="BleepingComputer", feed_url="https://test.invalid/bc9", stream=Stream.main)
+            s.add(src)
+            await s.flush()
+            for n in range(3):
+                await self._row(s, src, f"Story {n}", now - timedelta(hours=n), excerpt="Short.")
+            await s.commit()
+        reads: list[str] = []
+        asked: list[str] = []
+        answer: str | None = None
+
+        async def read(client, url):
+            reads.append(url)
+            return None if len(reads) == 3 else f"The article at {url} says plenty."
+
+        async def run(session, items, call, label):
+            asked.extend(summaries._articles(i, {x.id: summaries._held[x.id][1] for x in i.sources if x.id in summaries._held}) for i in items)
+            return [answer for _ in items]
+
+        async def nothing(*a, **k):
+            return None
+
+        with mock.patch.object(summaries.fetcher, "article_text", read), mock.patch.object(summaries, "_run", run), \
+             mock.patch.object(summaries, "get_settings", lambda: SimpleNamespace(anthropic_api_key="test")), \
+             mock.patch.object(summaries.article_cves, "after_fetch", nothing), mock.patch.dict(summaries._held, clear=True):
+            for _ in range(5):
+                async with self.Session() as s:
+                    self.assertEqual(await summaries.summarize_pending(s), 0)
+            self.assertEqual(len(reads), 3)  # once each, the one that failed too
+            self.assertEqual(sum("says plenty" in m for m in asked[-3:]), 2)  # and the text is still there for the model
+            # A failed read is tried again after a while, a good one is not.
+            for key, (at, text) in list(summaries._held.items()):
+                summaries._held[key] = (at - summaries.HOLD_FAILED - 1, text)
+            async with self.Session() as s:
+                await summaries.summarize_pending(s)
+            self.assertEqual(len(reads), 4)
+            answer = ""  # the model answers again: nothing is held any longer
+            async with self.Session() as s:
+                await summaries.summarize_pending(s)
+            self.assertEqual((len(reads), summaries._held), (4, {}))
+
     async def test_merge_keeps_the_survivors_displayed_cve(self):
         now = datetime.now(UTC)
         async with self.Session() as s:

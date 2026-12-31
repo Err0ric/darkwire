@@ -35,6 +35,7 @@ import { every } from "@/lib/poll"
 import { usePrefs } from "@/lib/prefs"
 import { isImportant } from "@/lib/kev"
 import { apply as applyDiff, changedSince, cursorOf, diff, LIVE_POLL_MS } from "@/lib/live"
+import { isNews } from "@/lib/board"
 import { groupByDay, useNow } from "@/lib/time"
 import { useUnseen } from "@/lib/unseen"
 import {
@@ -87,6 +88,10 @@ const noSubscribe = () => () => {}
  * of shifting what is being read. */
 const SCROLLED_PX = 160
 const readingFeed = () => window.scrollY > SCROLLED_PX
+const inView = (id: number) => {
+  const row = document.getElementById(`row-${id}`)?.getBoundingClientRect()
+  return !!row && row.top >= 0 && row.bottom <= window.innerHeight
+}
 
 const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches
 const toTop = () => window.scrollTo({ top: 0, behavior: calm() ? "auto" : "smooth" })
@@ -133,11 +138,14 @@ export function WireBoard({ initial }: { initial: WireData }) {
   }, [])
 
   // The header and the 24-hour line read their own rows, whatever the feed is filtered to. Something
-  // critical that comes in while the page is scrolled down or filtered shows as a red strip until it
-  // is clicked or the viewer is back at the top.
+  // critical that comes in while the page is scrolled down or filtered, or that is dated hours ago
+  // and goes in further down, shows as a red strip until it is clicked, its row is in view, or its
+  // story is a day old (ALERT_WITHIN_HOURS).
   const [alert, setAlert] = useState<FeedItem | null>(null)
   const onCritical = useCallback((item: FeedItem) => {
-    if (readingFeed() || isFiltered(filtersRef.current)) setAlert(item)
+    if (inView(item.id)) return
+    const late = itemsRef.current.some((i) => i.last_event_at > item.last_event_at)
+    if (readingFeed() || isFiltered(filtersRef.current) || late) setAlert(item)
   }, [])
   const board = useBoard(initial.board, onCritical)
   const showPreview = board.show
@@ -174,6 +182,15 @@ export function WireBoard({ initial }: { initial: WireData }) {
     }
   }, [])
   const now = useNow()
+
+  // The strip has done its work once its row is in view, or its story is a day old.
+  useEffect(() => {
+    if (!alert) return
+    const timer = setTimeout(() => {
+      if (inView(alert.id) || !isNews(alert.last_event_at, Date.now())) setAlert(null)
+    }, 0)
+    return () => clearTimeout(timer)
+  }, [alert, items, now])
   // New rows found while scrolled down, waiting for "N new ↑" or a scroll back to the top.
   const [pending, setPending] = useState<FeedItem[]>([])
   const pendingRef = useRef<FeedItem[]>([])
@@ -419,8 +436,8 @@ export function WireBoard({ initial }: { initial: WireData }) {
   // Back at the top: queued rows go in directly.
   useEffect(() => {
     const onScroll = () => {
+      setAlert((a) => (a && inView(a.id) ? null : a))
       if (readingFeed()) return
-      if (!isFiltered(filtersRef.current)) setAlert(null)
       if (pendingRef.current.length) flush()
     }
     window.addEventListener("scroll", onScroll, { passive: true })
@@ -440,7 +457,6 @@ export function WireBoard({ initial }: { initial: WireData }) {
     setEpoch((n) => n + 1)
     setQuery("")
     if (isFiltered(filtersRef.current)) apply(NO_FILTERS)
-    setAlert(null)
     toTop()
   }, [apply])
   useIdle(IDLE_MS, goHome)

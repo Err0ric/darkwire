@@ -266,7 +266,7 @@ async def ingest_source(
             cluster = await dedupe.find_alert_home(session, cves)
         else:
             cluster = await find_cve_cluster(session, cves, a.published_at, subject) or await dedupe.find_title_cluster(
-                session, a.title, vendor_id, a.published_at, matcher
+                session, a.title, vendor_id, a.published_at, matcher, no_cves=not cves
             )
         if cluster is not None and alert:
             # The row keeps its headline, time, vendor and CVEs; the alert adds its source and KEV.

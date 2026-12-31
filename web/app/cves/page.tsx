@@ -3,8 +3,9 @@ import { connection } from "next/server"
 
 import { CveTable } from "@/components/CveTable"
 import { PageHeader } from "@/components/PageHeader"
+import { RetryLoad } from "@/components/RetryLoad"
 import { SiteFooter } from "@/components/SiteFooter"
-import { getCves, type CveRow } from "@/lib/api"
+import { getAllCves } from "@/lib/api"
 import { pageMeta } from "@/lib/meta"
 import { parseFilters } from "@/lib/cve-filters"
 
@@ -15,28 +16,15 @@ export const metadata: Metadata = pageMeta({
   main: true,
 })
 
-// The API serves at most 100 rows a request: read up to 500 in pages.
-const PAGE = 100
-const MAX_ROWS = 500
-
-async function allCves(): Promise<CveRow[]> {
-  const rows: CveRow[] = []
-  for (let offset = 0; offset < MAX_ROWS; offset += PAGE) {
-    const page = await getCves({ sort: "published", order: "desc", limit: PAGE, offset })
-    rows.push(...page)
-    if (page.length < PAGE) break
-  }
-  return rows
-}
-
-// Every CVE on the board; the table filters and sorts client-side.
+// Every CVE on the board; the table filters and sorts client-side, and keeps itself up to date.
 export default async function Cves({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await connection()
-  const [rows, params] = await Promise.all([allCves().catch(() => null), searchParams])
+  const [rows, params] = await Promise.all([getAllCves().catch(() => null), searchParams])
 
   return (
     <main className="flex-1 page-frame pb-24">
       <PageHeader title="CVEs">{rows ? undefined : "The API is unreachable right now."}</PageHeader>
+      {!rows && <RetryLoad />}
       {rows && <CveTable rows={rows} initial={parseFilters(params)} />}
       <SiteFooter className="mt-16" />
     </main>

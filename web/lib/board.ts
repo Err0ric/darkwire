@@ -27,6 +27,15 @@ export function isHeld(item: Pick<FeedItem, "stale" | "severity" | "kev" | "expl
   return !item.stale && (item.severity === "critical" || item.kev || item.exploited)
 }
 
+/** How late a critical story may arrive and still raise the red strip, in hours after its own time.
+ * CISA and some outlets date a story up to about 13 hours before their feed carries it. */
+export const ALERT_WITHIN_HOURS = 24
+
+/** Whether the red strip still speaks of a story dated `at`. */
+export function isNews(at: string, nowMs: number): boolean {
+  return nowMs - Date.parse(at) < ALERT_WITHIN_HOURS * 60 * MINUTE_MS
+}
+
 export type RowSize = "large" | "plain"
 
 /** How big a story is written on the wire. The list is newest first, so size is what says which ones

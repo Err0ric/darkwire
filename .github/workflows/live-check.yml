@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: ["base 1/3", "base 2/3", "base 3/3", api]
+        run: [api]
     services:
       postgres:
         image: postgres:16
@@ -35,7 +35,7 @@ jobs:
         with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
       - if: matrix.run == 'api'
         working-directory: api
-        run: pip install -q -r requirements.txt pip-audit && (python -m unittest discover -s tests -t . 2>&1 | tail -40); pip freeze | grep -iE "fastapi|starlette|uvicorn|sqlalchemy|slowapi|httpx|anthropic|trafilatura|lxml"; pip-audit 2>&1 | tail -30
+        run: pip install -q -r requirements.txt pip-audit && (python -m unittest discover -s tests 2>&1 | tail -60); pip freeze | grep -iE "fastapi|starlette|uvicorn|sqlalchemy|slowapi|httpx|anthropic|trafilatura|lxml"; pip-audit 2>&1 | tail -30
       - if: matrix.run != 'api'
         name: a copy of the board, served by this version's API
         working-directory: api

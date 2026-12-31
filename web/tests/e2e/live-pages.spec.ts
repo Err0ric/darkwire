@@ -102,6 +102,7 @@ test("a critical story dated 20 hours ago raises the red strip at the top of the
   const strip = await late(page, 20)
   await expect(page.locator("#row-999003")).not.toBeInViewport()
   await expect(strip).toBeVisible()
+  await page.screenshot({ path: "shots/strip.png" })
   // Still there a few minutes later: nobody has seen the story.
   await page.clock.fastForward(4 * MINUTE)
   await expect(strip).toBeVisible()
